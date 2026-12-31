@@ -1,0 +1,3258 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f6eedf" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta
+      name="description"
+      content="IMBTI 人格游乐园：20 道脑洞快问快答，用 Canvas 绘制的竖屏人格测试小游戏。"
+    />
+    <title>IMBTI · 人格游乐园</title>
+    <style>
+:root {
+  color-scheme: light;
+  --ink: #201c2a;
+  --paper: #f6eedf;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #1b1820;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 212, 71, 0.22), transparent 32%),
+    radial-gradient(circle at 82% 88%, rgba(77, 107, 255, 0.25), transparent 34%),
+    #1b1820;
+}
+
+#game {
+  display: block;
+  width: min(100vw, 480px);
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+  cursor: default;
+  outline: none;
+  background: var(--paper);
+}
+
+@media (min-width: 600px) and (orientation: landscape) {
+  #game {
+    width: auto;
+    height: min(100vh, 940px);
+    height: min(100dvh, 940px);
+    aspect-ratio: 390 / 844;
+    border: 1px solid rgba(32, 28, 42, 0.25);
+    border-radius: 30px;
+    box-shadow:
+      0 34px 90px rgba(0, 0, 0, 0.42),
+      0 0 0 7px rgba(255, 255, 255, 0.045);
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #game {
+    scroll-behavior: auto;
+  }
+}
+
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <canvas
+        id="game"
+        tabindex="0"
+        role="application"
+        aria-label="IMBTI 人格测试小游戏"
+      ></canvas>
+    </main>
+    <div id="sr" class="sr-only" aria-live="polite"></div>
+    <script>
+
+/* ── data.js ── */
+/* ------------------------------------------------------------------
+ * IMBTI · 人格游乐园
+ * A tiny, fully canvas-rendered personality arcade.
+ * All questions and type descriptions are original and for entertainment.
+ * ------------------------------------------------------------------ */
+
+const DESIGN_W = 390;
+const DESIGN_H = 844;
+const INK = "#201C2A";
+const PAPER = "#F6EEDF";
+const CARD = "#FFFDF7";
+const MUTED = "#776E81";
+const STORAGE_KEY = "imbti_playground_v1";
+const FONT_SANS =
+  '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+const FONT_DISPLAY =
+  '"Arial Black","Avenir Next","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+const FONT_SERIF = 'Georgia,"Times New Roman","Songti SC",serif';
+
+const LETTER_COLORS = {
+  E: "#FF6B57",
+  I: "#4D6BFF",
+  S: "#FFD447",
+  N: "#9A7BFF",
+  T: "#4D8DFF",
+  F: "#FF84A8",
+  J: "#2EC4A6",
+  P: "#FF8A4C",
+};
+
+const DIMS = [
+  {
+    key: "energy",
+    a: "E",
+    b: "I",
+    aName: "外倾",
+    bName: "内倾",
+    title: "能量来源",
+    colors: ["#FF6B57", "#4D6BFF"],
+  },
+  {
+    key: "radar",
+    a: "S",
+    b: "N",
+    aName: "实感",
+    bName: "直觉",
+    title: "信息雷达",
+    colors: ["#F2B824", "#8F70F4"],
+  },
+  {
+    key: "decision",
+    a: "T",
+    b: "F",
+    aName: "思考",
+    bName: "情感",
+    title: "决策方式",
+    colors: ["#3D7BEF", "#F5749C"],
+  },
+  {
+    key: "rhythm",
+    a: "J",
+    b: "P",
+    aName: "判断",
+    bName: "感知",
+    title: "生活节奏",
+    colors: ["#25B398", "#F78244"],
+  },
+];
+
+/* Interleaved on purpose: four dimensions, five quick scenarios each. */
+const QUESTIONS = [
+  {
+    dim: 0,
+    q: "周五下班，朋友临时喊你去聚会，你的第一反应是？",
+    a: { text: "冲！正好去充电，说不定还能认识新朋友", pole: "E" },
+    b: { text: "啊……我想回家瘫着，独处才是充电", pole: "I" },
+  },
+  {
+    dim: 1,
+    q: "看到一栋很老的老房子，你首先会注意到？",
+    a: { text: "墙面的裂纹、木门的纹理和年代感", pole: "S" },
+    b: { text: "它以前住过谁、藏着什么故事", pole: "N" },
+  },
+  {
+    dim: 2,
+    q: "朋友向你吐槽烦心事，你会先？",
+    a: { text: "帮他分析原因，看看怎么解决", pole: "T" },
+    b: { text: "先安慰他：“我懂，你一定很难受。”", pole: "F" },
+  },
+  {
+    dim: 3,
+    q: "周末有一整天自由时间，你更倾向？",
+    a: { text: "提前列个清单，按计划一项项打卡", pole: "J" },
+    b: { text: "不设闹钟，睡醒看心情再说", pole: "P" },
+  },
+  {
+    dim: 0,
+    q: "到了陌生人的局，你通常会？",
+    a: { text: "主动破冰，聊着聊着就熟了", pole: "E" },
+    b: { text: "等别人先开口，默默观察全场", pole: "I" },
+  },
+  {
+    dim: 1,
+    q: "学一个新东西，你更喜欢？",
+    a: { text: "先看步骤，跟着做一遍最踏实", pole: "S" },
+    b: { text: "先搞懂原理，再自己举一反三", pole: "N" },
+  },
+  {
+    dim: 2,
+    q: "团队意见不合时，你更看重？",
+    a: { text: "谁的方案更合理、更有效", pole: "T" },
+    b: { text: "大家能不能都舒服、不伤和气", pole: "F" },
+  },
+  {
+    dim: 3,
+    q: "你的作业或工作任务通常是？",
+    a: { text: "尽早开始，提前完成才安心", pole: "J" },
+    b: { text: "灵感来了效率暴涨，踩线也能完成", pole: "P" },
+  },
+  {
+    dim: 0,
+    q: "你有一个超开心的好消息，会先？",
+    a: { text: "马上找人分享，快乐要加倍", pole: "E" },
+    b: { text: "先自己消化一会儿，再挑人说", pole: "I" },
+  },
+  {
+    dim: 1,
+    q: "朋友说“我昨天做了个梦”，你更想问？",
+    a: { text: "梦里具体发生了什么？", pole: "S" },
+    b: { text: "你觉得这个梦在暗示什么？", pole: "N" },
+  },
+  {
+    dim: 2,
+    q: "给别人提建议时，你通常？",
+    a: { text: "直说重点，哪怕听起来有点扎心", pole: "T" },
+    b: { text: "先照顾感受，再委婉地说", pole: "F" },
+  },
+  {
+    dim: 3,
+    q: "旅行计划突然要临时改路线，你会？",
+    a: { text: "有点烦躁，得赶紧重新排好", pole: "J" },
+    b: { text: "挺好呀，说不定有意外惊喜", pole: "P" },
+  },
+  {
+    dim: 0,
+    q: "连续社交一整天后，你感觉？",
+    a: { text: "越聊越精神，还能再续一摊", pole: "E" },
+    b: { text: "电量清零，只想安静待着", pole: "I" },
+  },
+  {
+    dim: 1,
+    q: "出去旅行前，你更期待？",
+    a: { text: "当地有什么好吃的、好玩的，具体安排", pole: "S" },
+    b: { text: "那种陌生的氛围和意想不到的奇遇", pole: "N" },
+  },
+  {
+    dim: 2,
+    q: "看一场比赛或电影，你更容易被什么打动？",
+    a: { text: "精妙的策略和漂亮的配合", pole: "T" },
+    b: { text: "角色之间的情谊和真实情感", pole: "F" },
+  },
+  {
+    dim: 3,
+    q: "你的桌面或手机文件夹更接近？",
+    a: { text: "分类清清楚楚，东西都有固定位置", pole: "J" },
+    b: { text: "看似有点乱，但我知道东西大概在哪", pole: "P" },
+  },
+  {
+    dim: 0,
+    q: "小组讨论冷场时，你更可能？",
+    a: { text: "先抛个话题，把气氛带起来", pole: "E" },
+    b: { text: "在心里想好再说，不急着开口", pole: "I" },
+  },
+  {
+    dim: 1,
+    q: "描述一部喜欢的电影时，你更常说？",
+    a: { text: "“那段剧情和镜头真的绝了！”", pole: "S" },
+    b: { text: "“它其实在讲一个关于……的隐喻。”", pole: "N" },
+  },
+  {
+    dim: 2,
+    q: "面对一个不公平的规则，你会先想？",
+    a: { text: "这规则合不合逻辑，有没有漏洞", pole: "T" },
+    b: { text: "它会不会让某些人受委屈", pole: "F" },
+  },
+  {
+    dim: 3,
+    q: "别人问你“接下来打算怎样”，你更常？",
+    a: { text: "已经有大致计划，说出来头头是道", pole: "J" },
+    b: { text: "“到时候再说”，先做着看呗", pole: "P" },
+  },
+];
+
+/* Balance option order so the first pole isn't always choice A. */
+{
+  const seen = [0, 0, 0, 0];
+  for (const q of QUESTIONS) {
+    seen[q.dim] += 1;
+    if (seen[q.dim] % 2 === 0) {
+      const tmp = q.a;
+      q.a = q.b;
+      q.b = tmp;
+    }
+  }
+}
+
+const GROUPS = {
+  analyst: {
+    name: "分析家",
+    accent: "#7C6AF5",
+    soft: "#EEE9FF",
+    deep: "#5A49CB",
+  },
+  diplomat: {
+    name: "外交家",
+    accent: "#20B99F",
+    soft: "#E2F9F1",
+    deep: "#128E7B",
+  },
+  sentinel: {
+    name: "守护者",
+    accent: "#4D7DFF",
+    soft: "#E7EEFF",
+    deep: "#355FCC",
+  },
+  explorer: {
+    name: "探索家",
+    accent: "#FF8357",
+    soft: "#FFEBDD",
+    deep: "#D95E35",
+  },
+};
+
+const TYPES = {
+  INTJ: {
+    title: "脑内建筑师",
+    tagline: "先在心里盖好整座城，\n再决定要不要告诉你。",
+    desc: "你习惯站得高一点看问题，喜欢把混乱拆成清晰的路径。独立、冷静、目标感强，但偶尔也会被自己的高标准困住。",
+    tags: ["长期主义", "策略脑", "嘴硬心软"],
+    gift: "把复杂问题拆成一张清晰蓝图",
+    group: "analyst",
+    avatar: {
+      body: "#9180FF",
+      dark: "#6D5BE0",
+      accent: "#FFD447",
+      accessory: "crown",
+      expr: "smirk",
+    },
+  },
+  INTP: {
+    title: "为什么研究员",
+    tagline: "万物皆可拆，好奇心是永动机。",
+    desc: "你对“为什么”的执念远超平均值，脑内常开着十几个研究窗口。不爱被规矩催着走，却能在感兴趣的问题上钻得很深。",
+    tags: ["脑洞", "逻辑控", "延迟行动"],
+    gift: "一眼发现逻辑里的漏洞",
+    group: "analyst",
+    avatar: {
+      body: "#BEADFF",
+      dark: "#9887E8",
+      accent: "#FFE27A",
+      accessory: "antenna",
+      expr: "calm",
+      glasses: true,
+    },
+  },
+  ENTJ: {
+    title: "目标推土机",
+    tagline: "方向定了，全世界都给我让路。",
+    desc: "你天生擅长把局面组织起来，决策快、执行狠，也很清楚自己要什么。比起抱怨，你更想立刻找到下一步怎么赢。",
+    tags: ["执行力", "掌控感", "结果导向"],
+    gift: "把一群人带向同一个目标",
+    group: "analyst",
+    avatar: {
+      body: "#7467F7",
+      dark: "#5346D3",
+      accent: "#FFD447",
+      accessory: "crown",
+      expr: "grin",
+      brows: true,
+    },
+  },
+  ENTP: {
+    title: "点子发射台",
+    tagline: "规则是参考，脑洞才是正经事。",
+    desc: "你享受思想碰撞，越是刁钻的问题越能激发你的兴趣。辩着辩着就可能换个立场，不是不坚定，只是你看见了更多可能。",
+    tags: ["反套路", "嘴强王者", "灵感溢出"],
+    gift: "用新角度把死局盘活",
+    group: "analyst",
+    avatar: {
+      body: "#FFBB72",
+      dark: "#EF9747",
+      accent: "#FF6B57",
+      accessory: "bolt",
+      expr: "wink",
+    },
+  },
+  INFJ: {
+    title: "深海读心师",
+    tagline: "看得懂弦外之音，\n也偷偷在意很多人。",
+    desc: "你外表安静，内心却有很深的波澜，善于察觉别人的情绪和动机。你追求有意义的关系与目标，只是别把所有心事都自己消化。",
+    tags: ["高共情", "理想主义", "外冷内热"],
+    gift: "读懂别人没说出口的话",
+    group: "diplomat",
+    avatar: {
+      body: "#73D1C6",
+      dark: "#4CAFA4",
+      accent: "#FFE27A",
+      accessory: "moon",
+      expr: "calm",
+    },
+  },
+  INFP: {
+    title: "脑洞造梦师",
+    tagline: "表面风平浪静，\n脑内已经拍完一部电影。",
+    desc: "你的内心住着一个丰富的小宇宙，重感情，也在意真实与意义。看似随和，碰到自己珍视的价值却会异常坚定。",
+    tags: ["想象力", "敏感细腻", "精神洁癖"],
+    gift: "把平凡日常写成诗",
+    group: "diplomat",
+    avatar: {
+      body: "#FFA6C0",
+      dark: "#F180A0",
+      accent: "#FFE069",
+      accessory: "flower",
+      expr: "smile",
+    },
+  },
+  ENFJ: {
+    title: "人间小太阳",
+    tagline: "很会看见别人，也很会照亮大家。",
+    desc: "你天然关注人与人之间的气氛，能带动一群人往好处走。温暖、负责、嘴甜心细，但记得别总把别人的期待排在自己前面。",
+    tags: ["氛围主理人", "感染力", "擅长鼓励"],
+    gift: "让陌生人卸下防备",
+    group: "diplomat",
+    avatar: {
+      body: "#FFD25E",
+      dark: "#F0B63A",
+      accent: "#FF7B61",
+      accessory: "sun",
+      expr: "grin",
+    },
+  },
+  ENFP: {
+    title: "烟花型选手",
+    tagline: "热情来得突然，灵感满天乱飞。",
+    desc: "你好奇、热烈、点子多，很容易被新鲜的人事物点燃。你擅长连接与表达，但真正的敌人往往不是困难，而是三分钟热度。",
+    tags: ["灵光一闪", "社交充电", "情绪丰富"],
+    gift: "把普通日子过成冒险",
+    group: "diplomat",
+    avatar: {
+      body: "#FF977A",
+      dark: "#EF7458",
+      accent: "#FFE066",
+      accessory: "star",
+      expr: "wink",
+    },
+  },
+  ISTJ: {
+    title: "秩序守门员",
+    tagline: "靠谱不是人设，是你的肌肉记忆。",
+    desc: "你相信事实、经验和能做成的步骤，做事稳、记性好、答应的事会放在心上。变化太快会让你不舒服，但你往往是最让人放心的那个。",
+    tags: ["靠谱", "细节控", "守时达人"],
+    gift: "把混乱落成可执行的清单",
+    group: "sentinel",
+    avatar: {
+      body: "#79A8FF",
+      dark: "#5889E8",
+      accent: "#FFD447",
+      accessory: "cap",
+      expr: "calm",
+    },
+  },
+  ISFJ: {
+    title: "温柔后勤官",
+    tagline: "不声不响，\n把在乎的人照顾得明明白白。",
+    desc: "你的温柔很具体：记得别人的喜好，提前想好细节，默默把事办妥。你不爱邀功，却值得被看见，也值得偶尔把自己放在第一位。",
+    tags: ["暖心", "记性好", "稳重可靠"],
+    gift: "用细节接住别人的情绪",
+    group: "sentinel",
+    avatar: {
+      body: "#8ADDB8",
+      dark: "#65C19B",
+      accent: "#FF9CAF",
+      accessory: "ribbon",
+      expr: "smile",
+    },
+  },
+  ESTJ: {
+    title: "行动大管家",
+    tagline: "事情交给你，稳了。",
+    desc: "你讲效率、重秩序，擅长把一群人组织起来把事办成。直接不代表没感情，只是你更习惯用行动和结果说话。",
+    tags: ["靠谱担当", "组织力", "说干就干"],
+    gift: "把目标安排得明明白白",
+    group: "sentinel",
+    avatar: {
+      body: "#5E96FF",
+      dark: "#3F74E3",
+      accent: "#FFD447",
+      accessory: "tie",
+      expr: "grin",
+      brows: true,
+    },
+  },
+  ESFJ: {
+    title: "气氛粘合剂",
+    tagline: "有你在，场子就不会冷。",
+    desc: "你热心、会照顾人，也很在意群体里的每个人是否舒服。擅长记住纪念日和细节，是人情味担当，但要学会区分哪些事真的需要你操心。",
+    tags: ["高情商", "爱张罗", "人间暖气"],
+    gift: "让每个人都觉得被欢迎",
+    group: "sentinel",
+    avatar: {
+      body: "#FFB594",
+      dark: "#F29270",
+      accent: "#FFD447",
+      accessory: "bow",
+      expr: "grin",
+    },
+  },
+  ISTP: {
+    title: "冷静拆解家",
+    tagline: "手比嘴快，\n问题到你手里就变简单。",
+    desc: "你务实、冷静，喜欢亲自上手琢磨，话不多但关键时刻很能扛。讨厌被管太细，最爱用自己的方式漂亮地解决问题。",
+    tags: ["动手派", "冷静", "实用主义"],
+    gift: "在手忙脚乱中保持冷静",
+    group: "explorer",
+    avatar: {
+      body: "#9AB6CF",
+      dark: "#7895AE",
+      accent: "#FFD447",
+      accessory: "goggles",
+      expr: "calm",
+    },
+  },
+  ISFP: {
+    title: "感官诗人",
+    tagline: "不争不抢，但审美这块没输过。",
+    desc: "你敏锐、随性、重视当下真实的感受，对美和氛围有天然直觉。看似温和好说话，其实内心很有自己的喜好与底线。",
+    tags: ["审美在线", "慢热", "自由派"],
+    gift: "从日常里发现美",
+    group: "explorer",
+    avatar: {
+      body: "#9DD5A8",
+      dark: "#79B988",
+      accent: "#FF9BB7",
+      accessory: "beret",
+      expr: "smile",
+    },
+  },
+  ESTP: {
+    title: "现场发动机",
+    tagline: "先冲再说，尴尬追不上你。",
+    desc: "你反应快、胆子大，喜欢真实的刺激和即时反馈，天生能在临场状况里找到路。行动力是你的王牌，但偶尔也给后果留个座位。",
+    tags: ["行动派", "现场王", "不怕试错"],
+    gift: "在混乱里当场找到突破口",
+    group: "explorer",
+    avatar: {
+      body: "#FFA057",
+      dark: "#F08035",
+      accent: "#FFE066",
+      accessory: "bolt",
+      expr: "grin",
+      brows: true,
+    },
+  },
+  ESFP: {
+    title: "快乐聚光灯",
+    tagline: "走到哪里，哪里自带 BGM。",
+    desc: "你热情、直接、会享受生活，感染力像开关一样一按就亮。你重视当下的快乐和人与人之间的温度，是人群里的快乐制造机。",
+    tags: ["天生 C 位", "热情洋溢", "及时行乐"],
+    gift: "把气氛一下子点到最高",
+    group: "explorer",
+    avatar: {
+      body: "#FF88AA",
+      dark: "#EE678E",
+      accent: "#FFD447",
+      accessory: "star",
+      expr: "grin",
+    },
+  },
+};
+
+Object.keys(TYPES).forEach((code, index) => {
+  TYPES[code].code = code;
+  TYPES[code].index = index + 1;
+});
+
+
+/* ── art.js ── */
+/* ------------------------------------------------------------------
+ * Canvas art kit: typography, shapes, mascots, backdrops, scenes.
+ * Everything is drawn procedurally. No images, fonts or CDNs required.
+ * ------------------------------------------------------------------ */
+
+const TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOutCubic = (t) => {
+  t = clamp(t);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+};
+const easeOutBack = (t, s = 1.55) => {
+  t = clamp(t);
+  return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
+};
+const easeOutQuint = (t) => 1 - Math.pow(1 - clamp(t), 5);
+
+const QUESTION_PALETTES = [
+  { accent: "#FF6B57", soft: "#FFDAD0", fill: "#FFE8E0" },
+  { accent: "#DFA21C", soft: "#FFE8A0", fill: "#FFF3C9" },
+  { accent: "#4D7DFF", soft: "#D8E3FF", fill: "#E6EEFF" },
+  { accent: "#1FAE92", soft: "#C9F3E6", fill: "#DFF8F0" },
+];
+
+const CONFETTI_COLORS = [
+  "#FF6B57",
+  "#FFD447",
+  "#4D6BFF",
+  "#2EC4A6",
+  "#FF84A8",
+  "#9A7BFF",
+  "#FF8A4C",
+];
+
+const DEFAULT_AVATAR = {
+  body: "#FFA17C",
+  dark: "#F0785B",
+  accent: "#FFD447",
+  accessory: "sprout",
+  expr: "grin",
+};
+
+/* ───────────────────────────── text ───────────────────────────── */
+
+function setFont(c, size, weight = 700, family = FONT_SANS) {
+  c.font = `${weight} ${size}px ${family}`;
+}
+
+function label(c, text, x, y, size, weight = 700, color = INK, align = "left", family = FONT_SANS) {
+  c.save();
+  setFont(c, size, weight, family);
+  c.fillStyle = color;
+  c.textAlign = align;
+  c.textBaseline = "alphabetic";
+  c.fillText(text, x, y);
+  c.restore();
+}
+
+function tracked(c, text, x, y, opts = {}) {
+  const {
+    size = 11,
+    weight = 800,
+    color = INK,
+    spacing = 1.7,
+    align = "center",
+    family = FONT_DISPLAY,
+    alpha = 1,
+  } = opts;
+  c.save();
+  setFont(c, size, weight, family);
+  c.fillStyle = color;
+  c.globalAlpha *= alpha;
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  const chars = Array.from(text);
+  const widths = chars.map((ch) => c.measureText(ch).width);
+  const total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+  let cursor = align === "center" ? x - total / 2 : align === "right" ? x - total : x;
+  chars.forEach((ch, i) => {
+    c.fillText(ch, cursor, y);
+    cursor += widths[i] + spacing;
+  });
+  c.restore();
+}
+
+function tokenizeText(text) {
+  return String(text).match(/[A-Za-z0-9]+(?:[.'’][A-Za-z0-9]+)*|[\s\S]/g) || [];
+}
+
+function wrapText(c, text, maxWidth) {
+  const closing = /^[，。！？、；：）】》…,.!?;:)\]”’]$/;
+  const lines = [];
+  let line = "";
+  for (const tok of tokenizeText(text)) {
+    if (tok === "\n") {
+      lines.push(line);
+      line = "";
+      continue;
+    }
+    const test = line + tok;
+    if (line && c.measureText(test).width > maxWidth) {
+      if (/^\s$/.test(tok)) {
+        lines.push(line);
+        line = "";
+        continue;
+      }
+      if (closing.test(tok)) {
+        lines.push(line + tok);
+        line = "";
+        continue;
+      }
+      lines.push(line);
+      line = tok;
+    } else {
+      line = test;
+    }
+  }
+  if (line || lines.length === 0) lines.push(line);
+  return lines;
+}
+
+function fitLines(c, text, opts) {
+  const {
+    maxWidth,
+    maxLines,
+    startSize,
+    minSize = 11,
+    weight = 700,
+    family = FONT_SANS,
+    lineHeight = 1.55,
+  } = opts;
+  let size = startSize;
+  let lines;
+  c.save();
+  for (;;) {
+    setFont(c, size, weight, family);
+    lines = wrapText(c, text, maxWidth);
+    if (lines.length <= maxLines || size <= minSize) break;
+    size = Math.max(minSize, size - 0.5);
+  }
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[maxLines - 1];
+    while (last.length > 1 && c.measureText(last + "…").width > maxWidth) {
+      last = last.slice(0, -1);
+    }
+    lines[maxLines - 1] = last + "…";
+  }
+  c.restore();
+  return {
+    size,
+    lines,
+    lineHeight: typeof lineHeight === "number" ? lineHeight : lineHeight * size,
+  };
+}
+
+/* ──────────────────────────── shapes ──────────────────────────── */
+
+function rrPath(c, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function fillRR(c, x, y, w, h, r, fill) {
+  rrPath(c, x, y, w, h, r);
+  c.fillStyle = fill;
+  c.fill();
+}
+
+function strokeRR(c, x, y, w, h, r, stroke, lw = 2.4) {
+  rrPath(c, x, y, w, h, r);
+  c.strokeStyle = stroke;
+  c.lineWidth = lw;
+  c.stroke();
+}
+
+/* Chunk with a thick ink outline and an offset, screen-printed shadow. */
+function hardCard(c, x, y, w, h, r, opts = {}) {
+  const {
+    fill = CARD,
+    stroke = INK,
+    lw = 2.6,
+    shadow = INK,
+    dx = 4,
+    dy = 4,
+  } = opts;
+  c.save();
+  rrPath(c, x + dx, y + dy, w, h, r);
+  c.fillStyle = shadow;
+  c.fill();
+  rrPath(c, x, y, w, h, r);
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = stroke;
+  c.lineWidth = lw;
+  c.lineJoin = "round";
+  c.stroke();
+  c.restore();
+}
+
+function pill(c, text, x, y, opts = {}) {
+  const {
+    size = 12,
+    weight = 800,
+    fill = "#FFD447",
+    color = INK,
+    stroke = INK,
+    lw = 2.2,
+    padX = 14,
+    h = 30,
+    radius = h / 2,
+    shadow = null,
+    font = FONT_SANS,
+    align = "center",
+  } = opts;
+  c.save();
+  setFont(c, size, weight, font);
+  const w = c.measureText(text).width + padX * 2;
+  const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+  if (shadow) {
+    fillRR(c, left + 2, y - h / 2 + 3, w, h, radius, shadow);
+  }
+  rrPath(c, left, y - h / 2, w, h, radius);
+  c.fillStyle = fill;
+  c.fill();
+  if (stroke) {
+    c.strokeStyle = stroke;
+    c.lineWidth = lw;
+    c.stroke();
+  }
+  c.fillStyle = color;
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  c.fillText(text, left + w / 2, y + 1);
+  c.restore();
+  return { x: left, y: y - h / 2, w, h };
+}
+
+function starPath(c, cx, cy, outer, inner, points = 5, rotation = -Math.PI / 2) {
+  c.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const rr = i % 2 === 0 ? outer : inner;
+    const a = rotation + (i * Math.PI) / points;
+    const px = cx + Math.cos(a) * rr;
+    const py = cy + Math.sin(a) * rr;
+    if (i === 0) c.moveTo(px, py);
+    else c.lineTo(px, py);
+  }
+  c.closePath();
+}
+
+function drawStar(c, cx, cy, outer, inner, points, rotation, fill, stroke = null, lw = 2.4) {
+  c.save();
+  starPath(c, cx, cy, outer, inner, points, rotation);
+  if (fill) {
+    c.fillStyle = fill;
+    c.fill();
+  }
+  if (stroke) {
+    c.strokeStyle = stroke;
+    c.lineWidth = lw;
+    c.lineJoin = "round";
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawSparkle(c, cx, cy, size, color = INK, rotation = 0, alpha = 1) {
+  c.save();
+  c.globalAlpha *= alpha;
+  starPath(c, cx, cy, size, size * 0.25, 4, rotation);
+  c.fillStyle = color;
+  c.fill();
+  c.restore();
+}
+
+function drawPlus(c, cx, cy, size, color = INK, lw = 2.2, alpha = 1, rotation = 0) {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.translate(cx, cy);
+  c.rotate(rotation);
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(-size, 0);
+  c.lineTo(size, 0);
+  c.moveTo(0, -size);
+  c.lineTo(0, size);
+  c.stroke();
+  c.restore();
+}
+
+function drawDotGrid(c, x, y, cols, rows, gap, radius, color, alpha = 1) {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.fillStyle = color;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      c.beginPath();
+      c.arc(x + col * gap, y + row * gap, radius, 0, TAU);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+function drawSquiggle(c, x, y, length, amplitude, waves, color, lw = 2.4, alpha = 1) {
+  c.save();
+  c.globalAlpha *= alpha;
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = "round";
+  c.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60;
+    const px = x + length * t;
+    const py = y + Math.sin(t * Math.PI * 2 * waves) * amplitude * Math.sin(t * Math.PI);
+    if (i === 0) c.moveTo(px, py);
+    else c.lineTo(px, py);
+  }
+  c.stroke();
+  c.restore();
+}
+
+function drawArrowRight(c, x, y, size = 8, color = INK, lw = 2.6) {
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(x - size, y);
+  c.lineTo(x + size, y);
+  c.moveTo(x + size * 0.25, y - size * 0.7);
+  c.lineTo(x + size, y);
+  c.lineTo(x + size * 0.25, y + size * 0.7);
+  c.stroke();
+  c.restore();
+}
+
+function drawArrowLeft(c, x, y, size = 7, color = INK, lw = 2.5) {
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(x + size * 0.7, y - size);
+  c.lineTo(x - size * 0.25, y);
+  c.lineTo(x + size * 0.7, y + size);
+  c.stroke();
+  c.restore();
+}
+
+function drawDownloadIcon(c, x, y, size, color = INK, lw = 2.2) {
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(x, y - size);
+  c.lineTo(x, y + size * 0.35);
+  c.moveTo(x - size * 0.55, y - size * 0.18);
+  c.lineTo(x, y + size * 0.38);
+  c.lineTo(x + size * 0.55, y - size * 0.18);
+  c.moveTo(x - size, y + size * 0.82);
+  c.lineTo(x + size, y + size * 0.82);
+  c.stroke();
+  c.restore();
+}
+
+/* ─────────────────────────── backdrops ─────────────────────────── */
+
+function drawPaperBackdrop(c, opts = {}) {
+  const { accent = "#FF8357", soft = "#FFE08A", now = 0, variant = "intro" } = opts;
+  const grad = c.createLinearGradient(0, 0, 0, DESIGN_H);
+  grad.addColorStop(0, "#FCF8EF");
+  grad.addColorStop(0.55, "#F8F0E1");
+  grad.addColorStop(1, "#F3E7D3");
+  c.fillStyle = grad;
+  c.fillRect(0, 0, DESIGN_W, DESIGN_H);
+
+  /* Big soft shapes peeking in from the corners. */
+  c.save();
+  c.fillStyle = soft;
+  c.globalAlpha = 0.88;
+  c.beginPath();
+  c.arc(383, 62, 105, 0, TAU);
+  c.fill();
+  c.restore();
+
+  c.save();
+  c.strokeStyle = accent;
+  c.globalAlpha = 0.16;
+  c.lineWidth = 28;
+  c.beginPath();
+  c.arc(-16, 794, 124, 0, TAU);
+  c.stroke();
+  c.restore();
+
+  c.save();
+  c.strokeStyle = "#4D6BFF";
+  c.globalAlpha = 0.13;
+  c.lineWidth = 18;
+  c.beginPath();
+  c.arc(-4, 134, 64, 0, TAU);
+  c.stroke();
+  c.restore();
+
+  /* Printed-paper details. */
+  drawDotGrid(c, 342, 700, 4, 5, 11, 1.9, accent, variant === "result" ? 0.2 : 0.38);
+  drawPlus(c, 29, 247, 5, INK, 2.2, 0.28, 0.12);
+  drawPlus(c, 361, 278, 4.5, INK, 2, 0.24, 0.35);
+  drawSparkle(c, 34, 695, 7, accent, 0.2, 0.55);
+  drawSparkle(c, 360, 595, 6, INK, 0.1, 0.25);
+  drawDotGrid(c, 24, 612, 3, 3, 9, 1.5, INK, 0.2);
+  c.save();
+  c.fillStyle = accent;
+  c.globalAlpha = 0.28;
+  c.beginPath();
+  c.arc(365, 718, 4.5, 0, TAU);
+  c.fill();
+  c.restore();
+  drawSquiggle(c, 18, 778, 24, 3.5, 2, INK, 2, 0.22);
+}
+
+function drawDarkBackdrop(c, now) {
+  const grad = c.createLinearGradient(0, 0, DESIGN_W, DESIGN_H);
+  grad.addColorStop(0, "#171422");
+  grad.addColorStop(0.55, "#21182F");
+  grad.addColorStop(1, "#142137");
+  c.fillStyle = grad;
+  c.fillRect(0, 0, DESIGN_W, DESIGN_H);
+
+  /* Soft stage light. */
+  const glow = c.createRadialGradient(195, 315, 15, 195, 315, 235);
+  glow.addColorStop(0, "rgba(153,124,255,0.30)");
+  glow.addColorStop(0.55, "rgba(77,107,255,0.10)");
+  glow.addColorStop(1, "rgba(20,33,55,0)");
+  c.fillStyle = glow;
+  c.fillRect(0, 30, DESIGN_W, 600);
+
+  /* Twinkling stars, deterministic positions. */
+  const stars = [
+    [28, 74, 3.5, "#FFD447", 0.85],
+    [344, 95, 4.5, "#FF84A8", 0.72],
+    [64, 188, 2.2, "#FFF4DE", 0.55],
+    [318, 200, 2.8, "#7DE3D0", 0.72],
+    [26, 315, 2.6, "#BBA9FF", 0.65],
+    [363, 370, 3.4, "#FFD447", 0.82],
+    [50, 450, 3.2, "#FF84A8", 0.62],
+    [343, 502, 2.4, "#FFF4DE", 0.55],
+    [90, 97, 1.8, "#FFF4DE", 0.55],
+    [286, 68, 2.1, "#7DE3D0", 0.65],
+  ];
+  for (const [x, y, r, color, base] of stars) {
+    const twinkle = 0.72 + 0.28 * Math.sin(now / 620 + x * 0.07 + y * 0.03);
+    c.save();
+    c.globalAlpha = base * twinkle;
+    c.fillStyle = color;
+    if (r > 3) {
+      starPath(c, x, y, r * 1.8, r * 0.38, 4, now / 2000 + x);
+      c.fill();
+    } else {
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+  drawPlus(c, 332, 438, 5, "#FFF4DE", 2, 0.25, 0.2);
+  drawPlus(c, 42, 210, 4, "#FFD447", 2, 0.38, -0.12);
+  drawSquiggle(c, 306, 145, 34, 4, 2, "#7DE3D0", 2, 0.35);
+  drawDotGrid(c, 316, 596, 3, 3, 10, 1.5, "#FFF4DE", 0.22);
+}
+
+/* ──────────────────────────── mascots ──────────────────────────── */
+
+function blobPath(c, r) {
+  c.beginPath();
+  c.moveTo(-r * 0.88, r * 0.12);
+  c.bezierCurveTo(-r * 1.04, -r * 0.5, -r * 0.58, -r * 0.99, 0, -r * 0.94);
+  c.bezierCurveTo(r * 0.56, -r * 1.0, r * 1.03, -r * 0.52, r * 0.94, r * 0.12);
+  c.bezierCurveTo(r * 0.9, r * 0.78, r * 0.42, r * 0.95, 0, r * 0.93);
+  c.bezierCurveTo(-r * 0.48, r * 0.97, -r * 0.9, r * 0.78, -r * 0.88, r * 0.12);
+  c.closePath();
+}
+
+function drawBow(c, x, y, s, fill, lw, rot = 0) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.lineWidth = lw;
+  c.strokeStyle = INK;
+  c.fillStyle = fill;
+  c.beginPath();
+  c.ellipse(-s * 0.55, 0, s * 0.62, s * 0.38, -0.32, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.beginPath();
+  c.ellipse(s * 0.55, 0, s * 0.62, s * 0.38, 0.32, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.beginPath();
+  c.arc(0, 0, s * 0.26, 0, TAU);
+  c.fillStyle = "#FFF4DC";
+  c.fill();
+  c.stroke();
+  c.restore();
+}
+
+function drawBolt(c, x, y, s, rot, fill, lw) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.beginPath();
+  c.moveTo(0.12 * s, -0.55 * s);
+  c.lineTo(0.58 * s, -0.55 * s);
+  c.lineTo(0.27 * s, -0.11 * s);
+  c.lineTo(0.56 * s, -0.11 * s);
+  c.lineTo(-0.22 * s, 0.65 * s);
+  c.lineTo(-0.02 * s, 0.12 * s);
+  c.lineTo(-0.31 * s, 0.12 * s);
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  c.lineJoin = "round";
+  c.stroke();
+  c.restore();
+}
+
+function drawCreature(c, cx, cy, r, cfg, now, opts = {}) {
+  const avatar = { ...DEFAULT_AVATAR, ...cfg };
+  const { idle = false, bounce = 0, blink = false, tilt = 0, shadow = true } = opts;
+  const lw = Math.max(2.15, r * 0.038);
+  const body = avatar.body || DEFAULT_AVATAR.body;
+  const dark = avatar.dark || DEFAULT_AVATAR.dark;
+  const accent = avatar.accent || "#FFD447";
+  const expr = avatar.expr || "smile";
+  const accessory = avatar.accessory || "sprout";
+
+  if (shadow) {
+    c.save();
+    c.globalAlpha = 0.11;
+    c.fillStyle = INK;
+    c.beginPath();
+    c.ellipse(cx, cy + r * 0.97, r * 0.68, r * 0.1, 0, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+
+  c.save();
+  const wobble = idle ? Math.sin(now / 640) : 0;
+  c.translate(cx, cy - bounce * r * 0.1);
+  c.rotate(tilt + (idle ? Math.sin(now / 930) * 0.018 : 0));
+  const sx = 1 + (idle ? wobble * 0.012 : 0) + bounce * 0.025;
+  const sy = 1 - (idle ? wobble * 0.012 : 0) - bounce * 0.012;
+  c.scale(sx, sy);
+
+  /* Sun rays sit behind the body. */
+  if (accessory === "sun") {
+    c.save();
+    c.lineCap = "round";
+    for (const deg of [-152, -131, -109, -90, -71, -49, -28]) {
+      const a = (deg * Math.PI) / 180;
+      const r1 = r * 0.98;
+      const r2 = r * 1.16;
+      c.strokeStyle = INK;
+      c.lineWidth = r * 0.115;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      c.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      c.stroke();
+      c.strokeStyle = accent;
+      c.lineWidth = r * 0.067;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      c.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* Feet. */
+  c.save();
+  c.fillStyle = dark;
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  for (const side of [-1, 1]) {
+    rrPath(c, side * r * 0.3 - r * 0.13, r * 0.68, r * 0.26, r * 0.32, r * 0.11);
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
+
+  /* Arms. */
+  c.save();
+  c.fillStyle = body;
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  c.save();
+  c.translate(-r * 0.9, r * 0.24);
+  c.rotate(0.42);
+  c.beginPath();
+  c.ellipse(0, 0, r * 0.14, r * 0.24, 0, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.restore();
+  c.save();
+  c.translate(r * 0.9, r * 0.24);
+  c.rotate(-0.42);
+  c.beginPath();
+  c.ellipse(0, 0, r * 0.14, r * 0.24, 0, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.restore();
+  c.restore();
+
+  /* Body. */
+  c.save();
+  blobPath(c, r);
+  c.fillStyle = body;
+  c.fill();
+  c.save();
+  blobPath(c, r);
+  c.clip();
+  c.globalAlpha = 0.6;
+  c.fillStyle = dark;
+  c.beginPath();
+  c.ellipse(r * 0.1, r * 0.92, r * 1.12, r * 0.56, 0, 0, TAU);
+  c.fill();
+  c.globalAlpha = 0.26;
+  c.fillStyle = "#FFFFFF";
+  c.beginPath();
+  c.ellipse(-r * 0.43, -r * 0.54, r * 0.27, r * 0.13, -0.62, 0, TAU);
+  c.fill();
+  c.restore();
+  blobPath(c, r);
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  c.stroke();
+  c.restore();
+
+  /* Cheeks and eyes. */
+  const eyeY = -r * 0.08;
+  const eyeL = -r * 0.32;
+  const eyeR = r * 0.32;
+  c.save();
+  c.globalAlpha = 0.28;
+  c.fillStyle = "#FF4F86";
+  c.beginPath();
+  c.ellipse(-r * 0.57, r * 0.17, r * 0.16, r * 0.08, -0.1, 0, TAU);
+  c.fill();
+  c.beginPath();
+  c.ellipse(r * 0.57, r * 0.17, r * 0.16, r * 0.08, 0.1, 0, TAU);
+  c.fill();
+  c.restore();
+
+  c.save();
+  const eyeScaleY = expr === "calm" ? 0.84 : 1;
+  const drawOpenEye = (x) => {
+    c.save();
+    c.translate(x, eyeY);
+    c.scale(1, eyeScaleY);
+    c.beginPath();
+    c.ellipse(0, 0, r * 0.088, r * 0.132, 0, 0, TAU);
+    c.fillStyle = INK;
+    c.fill();
+    c.beginPath();
+    c.arc(r * 0.026, -r * 0.043, r * 0.031, 0, TAU);
+    c.fillStyle = "#FFFDF7";
+    c.fill();
+    c.restore();
+  };
+  const drawClosedEye = (x) => {
+    c.save();
+    c.strokeStyle = INK;
+    c.lineWidth = Math.max(2, r * 0.036);
+    c.lineCap = "round";
+    c.beginPath();
+    c.arc(x, eyeY + r * 0.055, r * 0.115, Math.PI * 1.08, Math.PI * 1.92);
+    c.stroke();
+    c.restore();
+  };
+  if (blink) {
+    drawClosedEye(eyeL);
+    drawClosedEye(eyeR);
+  } else if (expr === "wink") {
+    drawOpenEye(eyeL);
+    drawClosedEye(eyeR);
+  } else if (expr === "calm") {
+    c.globalAlpha = 0.95;
+    drawOpenEye(eyeL);
+    drawOpenEye(eyeR);
+  } else {
+    drawOpenEye(eyeL);
+    drawOpenEye(eyeR);
+  }
+  c.restore();
+
+  if (avatar.brows) {
+    c.save();
+    c.strokeStyle = INK;
+    c.lineWidth = Math.max(2, r * 0.04);
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(-r * 0.45, eyeY - r * 0.26);
+    c.lineTo(-r * 0.2, eyeY - r * 0.19);
+    c.moveTo(r * 0.45, eyeY - r * 0.26);
+    c.lineTo(r * 0.2, eyeY - r * 0.19);
+    c.stroke();
+    c.restore();
+  }
+
+  if (avatar.glasses) {
+    c.save();
+    c.strokeStyle = INK;
+    c.lineWidth = Math.max(2, r * 0.028);
+    const gr = r * 0.185;
+    c.fillStyle = "rgba(255,255,255,0.16)";
+    for (const x of [eyeL, eyeR]) {
+      c.beginPath();
+      c.arc(x, eyeY + r * 0.005, gr, 0, TAU);
+      c.fill();
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(eyeL + gr, eyeY);
+    c.lineTo(eyeR - gr, eyeY);
+    c.stroke();
+    c.restore();
+  }
+
+  /* Mouth. */
+  c.save();
+  c.strokeStyle = INK;
+  c.fillStyle = INK;
+  c.lineWidth = Math.max(2, r * 0.037);
+  c.lineCap = "round";
+  if (expr === "grin" || expr === "wink") {
+    const mouth = () => {
+      c.beginPath();
+      c.moveTo(-r * 0.145, r * 0.11);
+      c.quadraticCurveTo(-r * 0.11, r * 0.305, 0, r * 0.305);
+      c.quadraticCurveTo(r * 0.11, r * 0.305, r * 0.145, r * 0.11);
+      c.closePath();
+    };
+    c.save();
+    mouth();
+    c.clip();
+    c.fillStyle = INK;
+    c.fillRect(-r * 0.2, r * 0.05, r * 0.4, r * 0.36);
+    c.fillStyle = "#FF7C91";
+    c.beginPath();
+    c.ellipse(0, r * 0.29, r * 0.075, r * 0.05, 0, 0, TAU);
+    c.fill();
+    c.restore();
+  } else if (expr === "smirk") {
+    c.beginPath();
+    c.arc(r * 0.055, r * 0.055, r * 0.14, Math.PI * 0.02, Math.PI * 0.7);
+    c.stroke();
+  } else if (expr === "calm") {
+    c.beginPath();
+    c.arc(0, r * 0.085, r * 0.1, Math.PI * 0.14, Math.PI * 0.86);
+    c.stroke();
+  } else {
+    c.beginPath();
+    c.arc(0, r * 0.055, r * 0.145, Math.PI * 0.13, Math.PI * 0.87);
+    c.stroke();
+  }
+  c.restore();
+
+  /* Accessories, drawn after the face. */
+  c.save();
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  if (accessory === "sprout") {
+    c.lineWidth = r * 0.095;
+    c.beginPath();
+    c.moveTo(0, -r * 0.93);
+    c.quadraticCurveTo(r * 0.025, -r * 1.05, 0, -r * 1.16);
+    c.stroke();
+    c.strokeStyle = "#4E9E65";
+    c.lineWidth = r * 0.046;
+    c.beginPath();
+    c.moveTo(0, -r * 0.93);
+    c.quadraticCurveTo(r * 0.025, -r * 1.05, 0, -r * 1.16);
+    c.stroke();
+    c.strokeStyle = INK;
+    c.lineWidth = Math.max(1.9, r * 0.028);
+    c.fillStyle = "#8EDB91";
+    c.save();
+    c.translate(-r * 0.145, -r * 1.205);
+    c.rotate(-0.45);
+    c.beginPath();
+    c.ellipse(0, 0, r * 0.17, r * 0.082, 0, 0, TAU);
+    c.fill();
+    c.stroke();
+    c.restore();
+    c.save();
+    c.translate(r * 0.15, -r * 1.23);
+    c.rotate(0.36);
+    c.beginPath();
+    c.ellipse(0, 0, r * 0.18, r * 0.085, 0, 0, TAU);
+    c.fill();
+    c.stroke();
+    c.restore();
+  } else if (accessory === "crown") {
+    c.fillStyle = accent;
+    c.beginPath();
+    c.moveTo(-r * 0.42, -r * 0.84);
+    c.lineTo(-r * 0.5, -r * 1.21);
+    c.lineTo(-r * 0.24, -r * 1.03);
+    c.lineTo(0, -r * 1.31);
+    c.lineTo(r * 0.24, -r * 1.03);
+    c.lineTo(r * 0.5, -r * 1.21);
+    c.lineTo(r * 0.42, -r * 0.84);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#FF6B57";
+    for (const x of [-0.25, 0, 0.25]) {
+      c.beginPath();
+      c.arc(x * r, -r * 0.94, r * 0.046, 0, TAU);
+      c.fill();
+    }
+  } else if (accessory === "antenna") {
+    c.beginPath();
+    c.moveTo(0, -r * 0.92);
+    c.bezierCurveTo(-r * 0.05, -r * 1.05, -r * 0.25, -r * 1.08, -r * 0.16, -r * 1.27);
+    c.stroke();
+    c.beginPath();
+    c.arc(-r * 0.155, -r * 1.29, r * 0.125, 0, TAU);
+    c.fillStyle = accent;
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.arc(-r * 0.19, -r * 1.33, r * 0.035, 0, TAU);
+    c.fillStyle = "rgba(255,255,255,0.7)";
+    c.fill();
+  } else if (accessory === "moon") {
+    c.beginPath();
+    c.arc(0, -r * 1.135, r * 0.235, 0, TAU);
+    c.fillStyle = accent;
+    c.fill();
+    c.stroke();
+    c.fillStyle = "rgba(32,28,42,0.13)";
+    c.beginPath();
+    c.arc(r * 0.06, -r * 1.19, r * 0.048, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(-r * 0.06, -r * 1.07, r * 0.035, 0, TAU);
+    c.fill();
+    drawSparkle(c, r * 0.34, -r * 1.27, r * 0.11, accent, 0.2);
+    drawSparkle(c, r * 0.42, -r * 1.06, r * 0.06, "#FFFDF7", 0.2);
+  } else if (accessory === "flower") {
+    c.lineWidth = Math.max(1.9, r * 0.03);
+    c.fillStyle = accent;
+    const fx = 0;
+    const fy = -r * 1.115;
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * TAU) / 5;
+      c.beginPath();
+      c.arc(fx + Math.cos(a) * r * 0.145, fy + Math.sin(a) * r * 0.145, r * 0.105, 0, TAU);
+      c.fill();
+      c.stroke();
+    }
+    c.beginPath();
+    c.arc(fx, fy, r * 0.093, 0, TAU);
+    c.fillStyle = "#FF806B";
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#FFE8A3";
+    c.beginPath();
+    c.arc(fx - r * 0.025, fy - r * 0.025, r * 0.025, 0, TAU);
+    c.fill();
+  } else if (accessory === "star") {
+    drawStar(
+      c,
+      r * 0.38,
+      -r * 0.99,
+      r * 0.34,
+      r * 0.155,
+      5,
+      -0.3,
+      accent,
+      INK,
+      lw,
+    );
+    drawSparkle(c, -r * 0.28, -r * 1.22, r * 0.085, "#FFFDF7", 0.2);
+  } else if (accessory === "bolt") {
+    drawBolt(c, r * 0.35, -r * 1.035, r * 0.56, 0.06, accent, lw);
+  } else if (accessory === "cap") {
+    c.fillStyle = accent;
+    c.beginPath();
+    c.moveTo(-r * 0.49, -r * 0.78);
+    c.arc(0, -r * 0.78, r * 0.49, Math.PI, TAU);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(r * 0.1, -r * 0.88);
+    c.quadraticCurveTo(r * 0.7, -r * 0.95, r * 0.76, -r * 0.78);
+    c.quadraticCurveTo(r * 0.56, -r * 0.71, r * 0.16, -r * 0.77);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    drawStar(c, -r * 0.05, -r * 1.02, r * 0.09, r * 0.045, 5, -Math.PI / 2, INK, null);
+  } else if (accessory === "ribbon") {
+    drawBow(c, r * 0.4, -r * 0.88, r * 0.265, accent, Math.max(1.8, r * 0.028), 0.22);
+  } else if (accessory === "bow") {
+    drawBow(c, 0, -r * 1.035, r * 0.31, accent, lw, -0.04);
+  } else if (accessory === "beret") {
+    c.save();
+    c.translate(-r * 0.12, -r * 0.94);
+    c.rotate(-0.24);
+    c.beginPath();
+    c.ellipse(0, 0, r * 0.48, r * 0.19, 0, 0, TAU);
+    c.fillStyle = accent;
+    c.fill();
+    c.stroke();
+    c.restore();
+    c.lineWidth = Math.max(2, r * 0.036);
+    c.beginPath();
+    c.moveTo(-r * 0.1, -r * 1.11);
+    c.lineTo(-r * 0.04, -r * 1.23);
+    c.stroke();
+  } else if (accessory === "goggles") {
+    const gy = -r * 0.41;
+    c.save();
+    c.lineWidth = r * 0.13;
+    c.beginPath();
+    c.moveTo(-r * 0.74, gy);
+    c.quadraticCurveTo(0, gy - r * 0.07, r * 0.74, gy);
+    c.stroke();
+    c.lineWidth = Math.max(2, r * 0.03);
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(side * r * 0.285, gy, r * 0.182, r * 0.155, 0, 0, TAU);
+      c.fillStyle = accent;
+      c.fill();
+      c.stroke();
+      c.save();
+      c.globalAlpha = 0.8;
+      c.fillStyle = "#FFFDF7";
+      c.beginPath();
+      c.ellipse(side * r * 0.255, gy - r * 0.052, r * 0.064, r * 0.032, -0.45, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+    c.beginPath();
+    c.moveTo(-r * 0.11, gy);
+    c.lineTo(r * 0.11, gy);
+    c.stroke();
+    c.restore();
+  } else if (accessory === "tie") {
+    /* A neat little necktie. */
+    c.save();
+    c.fillStyle = accent;
+    c.beginPath();
+    c.moveTo(-r * 0.09, r * 0.42);
+    c.lineTo(r * 0.09, r * 0.42);
+    c.lineTo(r * 0.16, r * 0.5);
+    c.lineTo(r * 0.125, r * 0.82);
+    c.lineTo(0, r * 0.91);
+    c.lineTo(-r * 0.125, r * 0.82);
+    c.lineTo(-r * 0.16, r * 0.5);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.setLineDash([r * 0.07, r * 0.065]);
+    c.lineWidth = Math.max(1.4, r * 0.025);
+    c.beginPath();
+    c.moveTo(-r * 0.115, r * 0.56);
+    c.lineTo(r * 0.115, r * 0.75);
+    c.stroke();
+    c.restore();
+  }
+  c.restore();
+  c.restore();
+}
+
+function drawBrandMark(c, x, y, scale = 1, color = INK, alpha = 1) {
+  c.save();
+  c.globalAlpha *= alpha;
+  const s = 34 * scale;
+  c.save();
+  rrPath(c, x + 2.5 * scale, y + 2.5 * scale, s, s, 10 * scale);
+  c.fillStyle = "#FF6B57";
+  c.fill();
+  c.restore();
+  rrPath(c, x, y, s, s, 10 * scale);
+  c.fillStyle = color;
+  c.fill();
+  const dotR = 3.15 * scale;
+  const coords = [
+    [-1, -1, "#FFD447"],
+    [1, -1, "#FF84A8"],
+    [-1, 1, "#7DE3D0"],
+    [1, 1, "#8CA6FF"],
+  ];
+  for (const [ix, iy, col] of coords) {
+    c.beginPath();
+    c.arc(x + s / 2 + ix * 6.4 * scale, y + s / 2 + iy * 6.4 * scale, dotR, 0, TAU);
+    c.fillStyle = col;
+    c.fill();
+  }
+  tracked(c, "IMBTI", x + s + 9 * scale, y + s * 0.72, {
+    size: 22 * scale,
+    weight: 900,
+    family: FONT_DISPLAY,
+    color,
+    spacing: 0.9 * scale,
+    align: "left",
+  });
+  c.restore();
+}
+
+
+/* ── scenes.js ── */
+/* ------------------------------------------------------------------
+ * Four scenes: cover → quiz → reading-your-mind → collectible result.
+ * ------------------------------------------------------------------ */
+
+const INTRO_STICKERS = [
+  { ch: "E", deg: -150, fill: "#FF6B57", ink: "#FFFDF7" },
+  { ch: "I", deg: -120, fill: "#4D6BFF", ink: "#FFFDF7" },
+  { ch: "S", deg: -60, fill: "#FFD447", ink: INK },
+  { ch: "N", deg: -30, fill: "#9A7BFF", ink: "#FFFDF7" },
+  { ch: "T", deg: 30, fill: "#4D8DFF", ink: "#FFFDF7" },
+  { ch: "F", deg: 60, fill: "#FF84A8", ink: INK },
+  { ch: "J", deg: 120, fill: "#2EC4A6", ink: INK },
+  { ch: "P", deg: 150, fill: "#FF8A4C", ink: INK },
+];
+
+const LETTER_INK = {
+  E: "#FFFDF7",
+  I: "#FFFDF7",
+  S: INK,
+  N: "#FFFDF7",
+  T: "#FFFDF7",
+  F: INK,
+  J: INK,
+  P: INK,
+};
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function drawIntroButton(c, y, text) {
+  const x = 32;
+  const w = 326;
+  const h = 62;
+  const r = 25;
+  c.save();
+  fillRR(c, x + 3, y + 5, w, h, r, "#FF6B57");
+  rrPath(c, x, y, w, h, r);
+  c.fillStyle = INK;
+  c.fill();
+  label(c, text, 180, y + h / 2 + 7, 18.5, 800, "#FFF9EE", "center");
+  c.beginPath();
+  c.arc(x + w - 37, y + h / 2, 17, 0, TAU);
+  c.fillStyle = "#FFD447";
+  c.fill();
+  drawArrowRight(c, x + w - 36, y + h / 2, 6.2, INK, 2.5);
+  c.restore();
+}
+
+function drawIntro(c, now) {
+  drawPaperBackdrop(c, {
+    accent: "#FF7A66",
+    soft: "#FFE18A",
+    now,
+    variant: "intro",
+  });
+
+  const t = (now - state.phaseAt) / 1000;
+  const headP = easeOutCubic(clamp(t / 0.45));
+  const titleP = easeOutCubic(clamp((t - 0.04) / 0.5));
+
+  drawBrandMark(c, 24, 26, 1, INK, headP);
+
+  c.save();
+  c.globalAlpha = headP;
+  c.translate(335, 44);
+  c.rotate(0.055);
+  pill(c, "VOL. 01", 0, 0, {
+    size: 10,
+    weight: 900,
+    fill: CARD,
+    padX: 11,
+    h: 27,
+    radius: 9,
+    shadow: "#FFD447",
+    font: FONT_DISPLAY,
+  });
+  c.restore();
+
+  tracked(c, "A TINY PERSONALITY ARCADE", 195, 105, {
+    size: 10.2,
+    weight: 900,
+    color: "#62586E",
+    spacing: 1.95,
+    alpha: titleP,
+  });
+
+  /* All-caps poster headline with a marker highlight. */
+  const title = "你到底是哪一挂？";
+  const titleSize = 39;
+  const titleY = 162;
+  c.save();
+  setFont(c, titleSize, 900, FONT_DISPLAY);
+  const totalW = c.measureText(title).width;
+  const prefixW = c.measureText("你到底是").width;
+  c.restore();
+  const startX = 195 - totalW / 2;
+  c.save();
+  c.globalAlpha = titleP;
+  c.translate(0, 14 * (1 - titleP));
+  c.save();
+  c.translate(startX + prefixW + (totalW - prefixW) / 2, titleY - 14);
+  c.rotate(-0.018);
+  fillRR(c, -(totalW - prefixW) / 2 - 5, -24, totalW - prefixW + 10, 48, 11, "#FFD447");
+  c.restore();
+  label(c, title, startX, titleY, titleSize, 900, INK, "left", FONT_DISPLAY);
+  c.restore();
+
+  label(c, "20 个脑洞快问快答，拼出你的专属人格。", 195, 192, 13.2, 600, "#5C5267", "center");
+
+  /* Main mascot, with a tiny bounce when tapped. */
+  const heroY = 402;
+  const pop = easeOutBack(clamp((t - 0.05) / 0.55), 1.6);
+  if (pop > 0) {
+    const tapAge = state.mascotTapAt ? now - state.mascotTapAt : 9999;
+    const tapBounce = tapAge < 460 ? Math.sin(clamp(tapAge / 460) * Math.PI) * 0.72 : 0;
+    const blink = now % 3900 < 125;
+    c.save();
+    c.translate(195, heroY);
+    c.scale(pop, pop);
+    c.translate(-195, -heroY);
+    drawCreature(c, 195, heroY, 91, DEFAULT_AVATAR, now, {
+      idle: true,
+      bounce: tapBounce,
+      blink,
+      shadow: true,
+    });
+    c.restore();
+  }
+
+  /* Eight dimension stickers orbit the mascot. */
+  INTRO_STICKERS.forEach((item, i) => {
+    const p = easeOutBack(clamp((t - 0.13 - i * 0.047) / 0.48), 1.65);
+    if (p <= 0) return;
+    const rad = (item.deg * Math.PI) / 180;
+    const x = 195 + Math.cos(rad) * 150;
+    const y = heroY + Math.sin(rad) * 119 + Math.sin(now / 780 + i * 1.17) * 3.1;
+    const rot = Math.sin(rad) * 0.18 + Math.sin(now / 1100 + i * 0.7) * 0.028;
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    c.scale(p, p);
+    fillRR(c, -20, -19, 42, 42, 12, "rgba(32,28,42,0.9)");
+    rrPath(c, -22, -22, 42, 42, 12);
+    c.fillStyle = item.fill;
+    c.fill();
+    c.strokeStyle = INK;
+    c.lineWidth = 2.45;
+    c.stroke();
+    setFont(c, 23, 900, FONT_DISPLAY);
+    c.fillStyle = item.ink;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(item.ch, -0.5, 2);
+    c.restore();
+  });
+
+  /* Three tiny facts above the CTA. */
+  const featureP = easeOutCubic(clamp((t - 0.38) / 0.5));
+  c.save();
+  c.globalAlpha *= featureP;
+  label(c, "20 道快问快答  ·  约 2 分钟  ·  16 种人格", 195, 570, 11.6, 700, "#655B70", "center");
+  c.restore();
+
+  const answered = state.answers.filter((v) => v >= 0).length;
+  const canResume = answered > 0 && answered < QUESTIONS.length;
+  const btnP = easeOutBack(clamp((t - 0.34) / 0.5), 1.4);
+  if (btnP > 0) {
+    c.save();
+    c.translate(195, 637);
+    c.scale(btnP, btnP);
+    c.translate(-195, -637);
+    drawIntroButton(c, 606, canResume ? `继续上次 · ${answered}/${QUESTIONS.length}` : "开始测试");
+    c.restore();
+  }
+
+  const microP = easeOutCubic(clamp((t - 0.56) / 0.45));
+  c.save();
+  c.globalAlpha *= microP;
+  if (canResume) {
+    label(c, "重新开始 ↻", 195, 711, 12.3, 800, "#403849", "center");
+    c.save();
+    c.strokeStyle = "#403849";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(160, 716.5);
+    c.lineTo(230, 716.5);
+    c.stroke();
+    c.restore();
+  } else {
+    label(c, "凭第一直觉选 · 答完自动下一题", 195, 711, 12.1, 600, "#6A6075", "center");
+  }
+  c.restore();
+
+  label(c, "仅供娱乐 · 不构成专业心理测评", 195, 817, 10.4, 600, "#756B7F", "center");
+}
+
+function drawBackButton(c, x, y, size, accent, now) {
+  hardCard(c, x, y, size, size, size / 2, {
+    fill: CARD,
+    lw: 2.4,
+    shadow: accent,
+    dx: 2.4,
+    dy: 3.2,
+  });
+  drawArrowLeft(c, x + size / 2 + 1.5, y + size / 2, 7, INK, 2.6);
+}
+
+function drawQuiz(c, now) {
+  const qIndex = state.qIndex;
+  const q = QUESTIONS[qIndex];
+  const pal = QUESTION_PALETTES[q.dim];
+  drawPaperBackdrop(c, {
+    accent: pal.accent,
+    soft: pal.soft,
+    now,
+    variant: "quiz",
+  });
+
+  const enter = easeOutCubic(clamp((now - state.qShownAt) / 430));
+  const sinceQ = now - state.qShownAt;
+
+  /* Top bar. */
+  drawBackButton(c, 22, 24, 42, pal.soft, now);
+  tracked(c, "IMBTI", 195, 49, {
+    size: 18.5,
+    weight: 900,
+    spacing: 1.15,
+    color: INK,
+  });
+  pill(c, `${pad2(qIndex + 1)}/${QUESTIONS.length}`, 367, 45, {
+    size: 12,
+    weight: 800,
+    fill: INK,
+    color: "#FFF8EC",
+    stroke: INK,
+    lw: 2,
+    padX: 11,
+    h: 30,
+    radius: 11,
+    align: "right",
+    family: FONT_DISPLAY,
+  });
+
+  /* Rounded progress track. */
+  const barX = 24;
+  const barY = 82;
+  const barW = 342;
+  const barH = 12;
+  fillRR(c, barX, barY, barW, barH, 6, CARD);
+  c.save();
+  rrPath(c, barX, barY, barW, barH, 6);
+  c.clip();
+  const fillW = Math.max(11, barW * clamp(state.progressDisplay));
+  c.fillStyle = pal.accent;
+  c.fillRect(barX, barY, fillW, barH);
+  c.fillStyle = "rgba(255,255,255,0.22)";
+  c.fillRect(barX, barY + 2, fillW, 2.5);
+  c.restore();
+  strokeRR(c, barX, barY, barW, barH, 6, INK, 2.15);
+
+  /* Question card slides in from the right. */
+  c.save();
+  c.globalAlpha *= enter;
+  c.translate(16 * (1 - enter), 0);
+  hardCard(c, 24, 130, 342, 216, 28, {
+    fill: pal.fill,
+    lw: 2.65,
+    shadow: INK,
+    dx: 4.5,
+    dy: 5,
+  });
+  /* Very faint paper texture inside the card. */
+  c.save();
+  rrPath(c, 24, 130, 342, 216, 28);
+  c.clip();
+  drawDotGrid(c, 318, 285, 4, 4, 10, 1.8, pal.accent, 0.28);
+  drawSparkle(c, 327, 173, 10, pal.accent, 0.16, 0.65);
+  c.restore();
+
+  pill(c, "Q " + pad2(qIndex + 1), 46, 165, {
+    size: 10.2,
+    weight: 900,
+    fill: INK,
+    color: "#FFF9EE",
+    stroke: INK,
+    lw: 1.8,
+    padX: 11,
+    h: 25,
+    radius: 9,
+    align: "left",
+    family: FONT_DISPLAY,
+  });
+  label(c, "情景快问", 337, 169.5, 11.2, 700, "#62586E", "right");
+
+  const qFit = fitLines(c, q.q, {
+    maxWidth: 294,
+    maxLines: 3,
+    startSize: 25,
+    minSize: 21,
+    weight: 800,
+    lineHeight: 34,
+  });
+  const qAreaTop = 190;
+  const qAreaH = 130;
+  const qFirstBaseline =
+    qAreaTop + (qAreaH - qFit.lines.length * qFit.lineHeight) / 2 + qFit.lineHeight * 0.76;
+  c.save();
+  setFont(c, qFit.size, 800, FONT_SANS);
+  c.fillStyle = INK;
+  c.textAlign = "left";
+  c.textBaseline = "alphabetic";
+  qFit.lines.forEach((line, i) => {
+    c.fillText(line, 46, qFirstBaseline + i * qFit.lineHeight);
+  });
+  c.restore();
+  c.restore();
+
+  /* Option cards. */
+  const optionW = 342;
+  const optionH = 138;
+  const optionX = 24;
+  const optionYs = [370, 524];
+  for (let i = 0; i < 2; i++) {
+    const opt = i === 0 ? q.a : q.b;
+    const selected = state.selected === i;
+    const dimmed = state.selected >= 0 && !selected;
+    const po = easeOutCubic(clamp((sinceQ - 70 - i * 70) / 380));
+    if (po <= 0) continue;
+    const y = optionYs[i];
+    c.save();
+    c.globalAlpha *= po * (dimmed ? 0.38 : 1);
+    c.translate(0, 16 * (1 - po));
+    if (selected) {
+      const sp = clamp((now - state.selectedAt) / 330);
+      const sc = 1 + 0.014 * Math.sin(sp * Math.PI);
+      c.translate(optionX + optionW / 2, y + optionH / 2);
+      c.scale(sc, sc);
+      c.translate(-(optionX + optionW / 2), -(y + optionH / 2));
+    }
+    hardCard(c, optionX, y, optionW, optionH, 25, {
+      fill: selected ? INK : CARD,
+      stroke: INK,
+      lw: 2.65,
+      shadow: selected ? pal.accent : INK,
+      dx: 4,
+      dy: selected ? 5 : 4,
+    });
+
+    /* Letter pill. */
+    const badgeX = 47;
+    const badgeY = y + 50;
+    const badgeFill = selected ? "#FFD447" : i === 0 ? "#4D6BFF" : "#FF6B57";
+    fillRR(c, badgeX + 2, badgeY + 2.5, 37, 37, 12, "rgba(0,0,0,0.13)");
+    rrPath(c, badgeX, badgeY, 37, 37, 12);
+    c.fillStyle = badgeFill;
+    c.fill();
+    c.strokeStyle = INK;
+    c.lineWidth = 2;
+    c.stroke();
+    label(
+      c,
+      i === 0 ? "A" : "B",
+      badgeX + 18.5,
+      badgeY + 25,
+      17,
+      900,
+      selected ? INK : "#FFFDF7",
+      "center",
+      FONT_DISPLAY,
+    );
+
+    const oFit = fitLines(c, opt.text, {
+      maxWidth: 248,
+      maxLines: 3,
+      startSize: 17.1,
+      minSize: 15.3,
+      weight: 700,
+      lineHeight: 26.6,
+    });
+    const firstBaseline =
+      y + (optionH - oFit.lines.length * oFit.lineHeight) / 2 + oFit.lineHeight * 0.76;
+    c.save();
+    setFont(c, oFit.size, 700, FONT_SANS);
+    c.fillStyle = selected ? "#FFF9EE" : INK;
+    c.textAlign = "left";
+    c.textBaseline = "alphabetic";
+    oFit.lines.forEach((line, li) => {
+      c.fillText(line, 97, firstBaseline + li * oFit.lineHeight);
+    });
+    c.restore();
+    if (selected) {
+      drawSparkle(c, optionX + optionW - 23, y + 23, 9, "#FFD447", 0.25);
+    }
+    c.restore();
+  }
+
+  /* Tiny sparkles pop out from the selected answer. */
+  if (state.selected >= 0) {
+    const age = (now - state.selectedAt) / 1000;
+    if (age >= 0 && age < 0.62) {
+      const cy = optionYs[state.selected] + optionH / 2;
+      const fade = 1 - age / 0.62;
+      for (let k = 0; k < 7; k++) {
+        const ang = -Math.PI / 2 + (k - 3) * 0.5;
+        const dist = 25 + age * 150;
+        const px = 195 + Math.cos(ang) * dist * 1.42;
+        const py = cy + Math.sin(ang) * dist * 0.72 + age * age * 110;
+        drawSparkle(
+          c,
+          px,
+          py,
+          3.4 + (k % 3) * 1.2,
+          CONFETTI_COLORS[(k + state.selected * 2) % CONFETTI_COLORS.length],
+          age * 2 + k,
+          fade * 0.95,
+        );
+      }
+    }
+  }
+
+  const hintP = easeOutCubic(clamp((sinceQ - 260) / 500));
+  c.save();
+  c.globalAlpha *= hintP;
+  label(c, "点一下，自动进入下一题", 195, 704, 12.2, 700, "#655B70", "center");
+  c.restore();
+  tracked(c, "IMBTI · 凭直觉就好", 195, 813, {
+    size: 9.6,
+    weight: 800,
+    color: "#7A7085",
+    spacing: 1.45,
+    alpha: 0.8 * hintP,
+  });
+}
+
+function drawOrbitTile(c, ch, x, y, rot, scale, shadow = true) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.scale(scale, scale);
+  if (shadow) {
+    fillRR(c, -19, -18, 42, 42, 12, "rgba(0,0,0,0.32)");
+  }
+  rrPath(c, -21, -21, 42, 42, 12);
+  c.fillStyle = LETTER_COLORS[ch];
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 2.2;
+  c.stroke();
+  setFont(c, 22.5, 900, FONT_DISPLAY);
+  c.fillStyle = LETTER_INK[ch];
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText(ch, -0.5, 2);
+  c.restore();
+}
+
+function drawAnalyzing(c, now) {
+  drawDarkBackdrop(c, now);
+  const p = clamp((now - state.analyzingAt) / Math.max(1, state.analyzeEnd - state.analyzingAt));
+  const elapsed = now - state.analyzingAt;
+  const introP = easeOutCubic(clamp(elapsed / 520));
+
+  tracked(c, "IMBTI · 正在生成", 195, 73, {
+    size: 10.8,
+    weight: 800,
+    color: "#FFF4DE",
+    spacing: 2.05,
+    alpha: 0.78 * introP,
+  });
+
+  const cx = 195;
+  const cy = 314;
+  const orbitR = 117;
+  const order = ["E", "I", "S", "N", "T", "F", "J", "P"];
+
+  c.save();
+  c.strokeStyle = "rgba(255,244,222,0.17)";
+  c.lineWidth = 1.5;
+  c.setLineDash([3, 7]);
+  c.beginPath();
+  c.arc(cx, cy, orbitR, 0, TAU);
+  c.stroke();
+  c.restore();
+
+  c.save();
+  c.globalAlpha *= introP;
+  c.strokeStyle = "rgba(255,244,222,0.10)";
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.arc(cx, cy, orbitR - 35, 0, TAU);
+  c.stroke();
+  c.restore();
+
+  /* Rotating alphabet orbit. */
+  const orbitPhase = now / 1900;
+  for (let i = 0; i < order.length; i++) {
+    const ch = order[i];
+    const a = orbitPhase + (i * TAU) / order.length;
+    const x = cx + Math.cos(a) * orbitR;
+    const y = cy + Math.sin(a) * orbitR;
+    const depth = (Math.sin(a) + 1) / 2;
+    const sc = 0.82 + depth * 0.24 + Math.sin(now / 520 + i * 0.8) * 0.025;
+    const appear = easeOutBack(clamp((elapsed - i * 36) / 360), 1.5);
+    if (appear <= 0) continue;
+    c.save();
+    c.globalAlpha = (0.74 + depth * 0.26) * introP;
+    drawOrbitTile(c, ch, x, y, Math.sin(now / 780 + i) * 0.2 + (i % 2 ? 0.08 : -0.07), sc * appear);
+    c.restore();
+  }
+
+  /* Little mascot in the middle, bobbing with the orbit. */
+  c.save();
+  c.globalAlpha = introP;
+  const mp = easeOutBack(clamp((elapsed - 80) / 480), 1.5);
+  c.translate(cx, cy);
+  c.scale(mp, mp);
+  c.translate(-cx, -cy);
+  drawCreature(c, cx, cy, 74, DEFAULT_AVATAR, now, {
+    idle: true,
+    shadow: false,
+    bounce: 0.28 + 0.25 * Math.sin(now / 330),
+  });
+  c.restore();
+
+  /* Headline. */
+  const textP = easeOutCubic(clamp((elapsed - 150) / 480));
+  c.save();
+  c.globalAlpha = textP;
+  label(c, "正在读取", 195, 538, 35.5, 900, "#FFF4DE", "center", FONT_DISPLAY);
+  label(c, "你的脑内宇宙", 195, 585, 35.5, 900, "#FFD447", "center", FONT_DISPLAY);
+  c.restore();
+
+  const phrases = ["整理你的灵感碎片…", "校准你的情绪雷达…", "给脑内小怪物贴标签…"];
+  const phraseIndex = Math.min(phrases.length - 1, Math.floor(p * phrases.length));
+  c.save();
+  c.globalAlpha = 0.74 * textP;
+  label(c, phrases[phraseIndex], 195, 625, 13, 600, "#FFF4DE", "center");
+  c.restore();
+
+  /* Progress capsule. */
+  const trackX = 106;
+  const trackY = 661;
+  const trackW = 178;
+  const trackH = 9;
+  c.save();
+  c.globalAlpha = textP;
+  fillRR(c, trackX, trackY, trackW, trackH, trackH / 2, "rgba(255,244,222,0.14)");
+  c.save();
+  rrPath(c, trackX, trackY, trackW, trackH, trackH / 2);
+  c.clip();
+  const grad = c.createLinearGradient(trackX, 0, trackX + trackW, 0);
+  grad.addColorStop(0, "#FF8A63");
+  grad.addColorStop(1, "#FFD447");
+  c.fillStyle = grad;
+  c.fillRect(trackX, trackY, trackW * Math.max(0.02, p), trackH);
+  c.restore();
+  const hx = trackX + Math.min(trackW - 2, trackW * Math.max(0.02, p));
+  c.beginPath();
+  c.arc(hx, trackY + trackH / 2, 6.5, 0, TAU);
+  c.fillStyle = "#FFF4DE";
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 1.7;
+  c.stroke();
+  c.restore();
+
+  c.save();
+  c.globalAlpha = 0.44;
+  label(c, "别急，好的人格值得多等两秒", 195, 796, 11.5, 600, "#FFF4DE", "center");
+  c.restore();
+}
+
+function drawResult(c, now, exportMode = false) {
+  const result = state.result;
+  if (!result) return;
+  const type = result.type;
+  const group = GROUPS[type.group];
+  const accent = group.accent;
+  const soft = group.soft;
+  const t = exportMode ? 10 : (now - state.resultAt) / 1000;
+  const cardPop = exportMode ? 1 : easeOutBack(clamp(t / 0.6), 1.3);
+
+  drawPaperBackdrop(c, { accent, soft, now, variant: "result" });
+
+  c.save();
+  if (!exportMode) {
+    c.translate(195, 420);
+    c.scale(0.94 + 0.06 * cardPop, 0.94 + 0.06 * cardPop);
+    c.translate(-195, -420);
+  }
+  hardCard(c, 16, 16, 358, 800, 30, {
+    fill: CARD,
+    stroke: INK,
+    lw: 3,
+    shadow: INK,
+    dx: 5,
+    dy: 5,
+  });
+
+  /* Report header. */
+  tracked(c, "IMBTI · 人格观察报告", 36, 43, {
+    size: 11.2,
+    weight: 900,
+    align: "left",
+    spacing: 1.15,
+    color: INK,
+  });
+  tracked(c, "NO." + pad2(type.index), 354, 43, {
+    size: 10.6,
+    weight: 900,
+    align: "right",
+    spacing: 1.0,
+    color: group.deep,
+  });
+
+  /* Four chunky code tiles. */
+  const code = result.code;
+  const tileW = 68;
+  const tileH = 86;
+  const gap = 10;
+  const startX = (DESIGN_W - (tileW * 4 + gap * 3)) / 2;
+  const tileY = 54;
+  code.split("").forEach((ch, i) => {
+    const delay = exportMode ? 0 : i * 0.065;
+    const p = exportMode ? 1 : easeOutBack(clamp((t - delay) / 0.42), 1.7);
+    if (p <= 0) return;
+    const x = startX + i * (tileW + gap);
+    c.save();
+    c.translate(x + tileW / 2, tileY + tileH / 2);
+    c.scale(p, p);
+    c.rotate([-0.035, 0.018, -0.018, 0.032][i]);
+    c.translate(-(x + tileW / 2), -(tileY + tileH / 2));
+    fillRR(c, x + 4, tileY + 5, tileW, tileH, 17, INK);
+    rrPath(c, x, tileY, tileW, tileH, 17);
+    c.fillStyle = LETTER_COLORS[ch];
+    c.fill();
+    c.save();
+    rrPath(c, x, tileY, tileW, tileH, 17);
+    c.clip();
+    c.fillStyle = "rgba(255,255,255,0.16)";
+    c.beginPath();
+    c.ellipse(x + 19, tileY + 14, 30, 11, -0.5, 0, TAU);
+    c.fill();
+    c.restore();
+    strokeRR(c, x, tileY, tileW, tileH, 17, INK, 2.8);
+    setFont(c, 46.5, 900, FONT_DISPLAY);
+    c.fillStyle = LETTER_INK[ch];
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(ch, x + tileW / 2, tileY + tileH / 2 + 2.5);
+    c.restore();
+  });
+
+  /* Type name + tagline (left) and that type's mascot (right). */
+  label(c, type.title, 36, 183, 30, 900, INK, "left", FONT_DISPLAY);
+  const tagline = fitLines(c, type.tagline, {
+    maxWidth: 214,
+    maxLines: 2,
+    startSize: 13.8,
+    minSize: 12.6,
+    weight: 700,
+    lineHeight: 20.3,
+  });
+  c.save();
+  setFont(c, tagline.size, 700, FONT_SANS);
+  c.fillStyle = group.deep;
+  c.textAlign = "left";
+  tagline.lines.forEach((line, i) => {
+    c.fillText(line, 36, 211 + i * tagline.lineHeight);
+  });
+  c.restore();
+
+  const mPop = exportMode ? 1 : easeOutBack(clamp((t - 0.15) / 0.5), 1.65);
+  if (mPop > 0) {
+    c.save();
+    c.translate(308, 207);
+    c.scale(mPop, mPop);
+    c.translate(-308, -207);
+    drawCreature(c, 308, 207, 42, type.avatar, now, {
+      idle: !exportMode,
+      bounce: exportMode ? 0 : 0.35 + 0.35 * Math.sin(clamp(t / 1.2) * Math.PI),
+      shadow: false,
+    });
+    c.restore();
+  }
+
+  /* Description. */
+  const desc = fitLines(c, type.desc, {
+    maxWidth: 318,
+    maxLines: 4,
+    startSize: 14.1,
+    minSize: 13.0,
+    weight: 500,
+    lineHeight: 22.2,
+  });
+  c.save();
+  setFont(c, desc.size, 500, FONT_SANS);
+  c.fillStyle = "#494151";
+  c.textAlign = "left";
+  desc.lines.forEach((line, i) => {
+    c.fillText(line, 36, 280 + i * desc.lineHeight);
+  });
+  c.restore();
+
+  /* Four stacked energy bars. */
+  const boxX = 34;
+  const boxY = 362;
+  const boxW = 322;
+  const boxH = 182;
+  hardCard(c, boxX, boxY, boxW, boxH, 20, {
+    fill: "#FFF8EC",
+    lw: 2.2,
+    shadow: accent,
+    dx: 3,
+    dy: 3,
+  });
+  label(c, "你的四维能量条", 50, 386, 12.2, 800, INK, "left");
+  label(c, "20 次选择生成", 338, 386, 10.2, 600, "#857B90", "right");
+  for (let d = 0; d < DIMS.length; d++) {
+    const dim = DIMS[d];
+    const pctA = result.pcts[d].firstPct;
+    const pctB = 100 - pctA;
+    const aWins = pctA > 50;
+    const rowTop = boxY + 35 + d * 34;
+    const labelY = rowTop + 10;
+    label(
+      c,
+      `${dim.title}  ${dim.a} ${dim.aName} ${pctA}%`,
+      37,
+      labelY,
+      10.8,
+      aWins ? 800 : 600,
+      aWins ? INK : "#958CA0",
+      "left",
+    );
+    label(
+      c,
+      `${pctB}% ${dim.b} ${dim.bName}`,
+      353,
+      labelY,
+      10.8,
+      aWins ? 600 : 800,
+      aWins ? "#958CA0" : INK,
+      "right",
+    );
+    const bx = 37;
+    const by = rowTop + 17;
+    const bw = 316;
+    const bh = 10.5;
+    fillRR(c, bx, by, bw, bh, bh / 2, "#EADFCB");
+    c.save();
+    rrPath(c, bx, by, bw, bh, bh / 2);
+    c.clip();
+    c.fillStyle = dim.colors[0];
+    c.fillRect(bx, by, (bw * pctA) / 100, bh);
+    c.fillStyle = dim.colors[1];
+    c.fillRect(bx + (bw * pctA) / 100, by, (bw * pctB) / 100, bh);
+    c.fillStyle = "rgba(255,255,255,0.24)";
+    c.fillRect(bx, by + 2, bw, 2.4);
+    c.restore();
+    strokeRR(c, bx, by, bw, bh, bh / 2, INK, 1.8);
+  }
+
+  /* Personality tags. */
+  const tagFills = ["#FFD447", "#FFC3D0", "#C8EDE2"];
+  c.save();
+  setFont(c, 11.8, 800, FONT_SANS);
+  const tagGap = 10;
+  const tagWidths = type.tags.map((tag) => c.measureText(tag).width + 25);
+  const totalTags = tagWidths.reduce((a, b) => a + b, 0) + tagGap * (tagWidths.length - 1);
+  let tx = 195 - totalTags / 2;
+  c.restore();
+  type.tags.forEach((tag, i) => {
+    const w = tagWidths[i];
+    hardCard(c, tx, 559, w, 32, 16, {
+      fill: tagFills[i % tagFills.length],
+      lw: 1.9,
+      shadow: INK,
+      dx: 2.2,
+      dy: 2.7,
+    });
+    label(c, tag, tx + w / 2, 580.2, 11.8, 800, INK, "center");
+    tx += w + tagGap;
+  });
+
+  /* Hidden talent callout. */
+  const giftY = 606;
+  hardCard(c, 34, giftY, 322, 66, 18, {
+    fill: soft,
+    lw: 2.2,
+    shadow: accent,
+    dx: 3,
+    dy: 3,
+  });
+  drawSparkle(c, 55, giftY + 20, 6.5, group.deep, 0.2);
+  label(c, "隐藏天赋", 68, giftY + 24, 11.2, 800, group.deep, "left");
+  label(c, type.gift, 51, giftY + 49, 15.1, 800, INK, "left");
+
+  const buttonsY = 692;
+  if (exportMode) {
+    fillRR(c, 64, buttonsY + 3, 262, 54, 22, accent);
+    rrPath(c, 61, buttonsY, 262, 54, 22);
+    c.fillStyle = INK;
+    c.fill();
+    label(c, "测测你的 IMBTI 人格", 180, buttonsY + 34, 16.4, 800, "#FFF9EE", "center");
+    c.save();
+    c.beginPath();
+    c.arc(298, buttonsY + 27, 15.5, 0, TAU);
+    c.fillStyle = "#FFD447";
+    c.fill();
+    drawArrowRight(c, 299, buttonsY + 27, 5.8, INK, 2.3);
+    c.restore();
+    label(c, "20 道脑洞题 · 约 2 分钟 · 16 种人格", 195, 779, 11.1, 700, "#6B6176", "center");
+    label(c, "仅供娱乐 · 不构成专业心理测评", 195, 802, 10.3, 600, "#81778B", "center");
+  } else {
+    /* Save poster. */
+    c.save();
+    fillRR(c, 35, buttonsY + 4, 190, 54, 21, accent);
+    rrPath(c, 32, buttonsY, 190, 54, 21);
+    c.fillStyle = INK;
+    c.fill();
+    drawDownloadIcon(c, 63, buttonsY + 26, 7.4, "#FFF9EE", 2.2);
+    label(c, "保存人格卡", 156, buttonsY + 33.5, 15.3, 800, "#FFF9EE", "center");
+    c.restore();
+    /* Restart. */
+    hardCard(c, 232, buttonsY, 126, 54, 21, {
+      fill: CARD,
+      lw: 2.4,
+      shadow: "#D9CDBC",
+      dx: 3,
+      dy: 4,
+    });
+    label(c, "再测一次", 295, buttonsY + 33.5, 14.3, 800, INK, "center");
+    label(c, "仅供娱乐 · 不构成专业心理测评", 195, 792, 10.3, 600, "#81778B", "center");
+  }
+  c.restore();
+
+  if (!exportMode) drawConfetti(c, now);
+}
+
+
+/* ── game.js ── */
+/* ------------------------------------------------------------------
+ * Game state, input, persistence, poster export.
+ * ------------------------------------------------------------------ */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const sr = document.getElementById("sr");
+const view = {
+  cssW: DESIGN_W,
+  cssH: DESIGN_H,
+  dpr: 1,
+  scale: 1,
+  ox: 0,
+  oy: 0,
+};
+
+const freshAnswers = () => Array(QUESTIONS.length).fill(-1);
+
+const state = {
+  phase: "intro",
+  phaseAt: performance.now(),
+  qIndex: 0,
+  answers: freshAnswers(),
+  selected: -1,
+  selectedAt: 0,
+  nextAt: 0,
+  qShownAt: 0,
+  progressDisplay: 0,
+  analyzingAt: 0,
+  analyzeEnd: 0,
+  result: null,
+  resultAt: 0,
+  confetti: [],
+  toast: null,
+  mascotTapAt: 0,
+};
+
+let lastFrame = performance.now();
+let toastTimer = 0;
+
+/* ───────────────────────── result maths ───────────────────────── */
+
+function computeResult(answers) {
+  const firstCounts = [0, 0, 0, 0];
+  const totals = [0, 0, 0, 0];
+  QUESTIONS.forEach((q, i) => {
+    const choice = answers[i];
+    if (choice !== 0 && choice !== 1) return;
+    const pole = choice === 0 ? q.a.pole : q.b.pole;
+    totals[q.dim] += 1;
+    if (pole === DIMS[q.dim].a) firstCounts[q.dim] += 1;
+  });
+  if (totals.some((t) => t === 0)) return null;
+  const pcts = firstCounts.map((n, d) => {
+    const firstPct = Math.round((n / totals[d]) * 100);
+    return { firstPct, secondPct: 100 - firstPct };
+  });
+  const code = DIMS.map((dim, d) => (pcts[d].firstPct > 50 ? dim.a : dim.b)).join("");
+  return {
+    code,
+    type: TYPES[code],
+    pcts,
+    firstCounts,
+    totals,
+  };
+}
+
+function completedAnswersForCode(code) {
+  if (!TYPES[code]) throw new Error("Unknown IMBTI type: " + code);
+  return QUESTIONS.map((q) => (q.a.pole === code[q.dim] ? 0 : 1));
+}
+
+/* ─────────────────────── persistence / a11y ───────────────────── */
+
+function readSave() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || data.v !== 1 || !Array.isArray(data.answers) || data.answers.length !== QUESTIONS.length) {
+      return null;
+    }
+    const answers = data.answers.map((v) => (v === 0 || v === 1 ? v : -1));
+    if (!answers.some((v) => v >= 0)) return null;
+    return { answers, qIndex: Number.isInteger(data.qIndex) ? data.qIndex : 0 };
+  } catch (err) {
+    return null;
+  }
+}
+
+function saveSession() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 1,
+        answers: state.answers,
+        qIndex: state.qIndex,
+        complete: state.phase === "result" || state.phase === "analyzing",
+        updatedAt: Date.now(),
+      }),
+    );
+  } catch (err) {
+    /* Storage can be unavailable in private browsing. The game still works. */
+  }
+}
+
+function clearSave() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+function announce(text) {
+  if (sr) sr.textContent = text;
+}
+
+function syncA11y() {
+  if (!sr) return;
+  if (state.phase === "intro") {
+    const a = state.answers.filter((v) => v >= 0).length;
+    const text =
+      a > 0 && a < QUESTIONS.length
+        ? `IMBTI 人格游乐园。上次已完成 ${a} 题。按回车继续，或点击重新开始。`
+        : "IMBTI 人格游乐园。20 道快问快答，约 2 分钟。按回车或点击开始测试。";
+    sr.textContent = text;
+    canvas.setAttribute("aria-label", text);
+  } else if (state.phase === "quiz") {
+    const q = QUESTIONS[state.qIndex];
+    const text = `第 ${state.qIndex + 1} 题，共 ${QUESTIONS.length} 题：${q.q} 选项 A：${q.a.text}。选项 B：${q.b.text}。`;
+    sr.textContent = text;
+    canvas.setAttribute("aria-label", text);
+  } else if (state.phase === "analyzing") {
+    const text = "正在读取你的脑内宇宙，生成人格结果。";
+    sr.textContent = text;
+    canvas.setAttribute("aria-label", text);
+  } else if (state.phase === "result" && state.result) {
+    const r = state.result;
+    const text = `你的 IMBTI 人格是 ${r.code}，${r.type.title}。${r.type.tagline} ${r.type.desc} 按 S 保存人格卡，按 R 再测一次。`;
+    sr.textContent = text;
+    canvas.setAttribute("aria-label", text);
+  }
+}
+
+/* ───────────────────────── confetti / toast ───────────────────── */
+
+function spawnConfetti() {
+  const pieces = [];
+  const shapes = ["rect", "circle", "ribbon"];
+  for (let i = 0; i < 64; i++) {
+    const burst = i < 34;
+    const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+    const shape = shapes[i % shapes.length];
+    if (burst) {
+      const angle = 0.1 * Math.PI + Math.random() * 0.8 * Math.PI;
+      const speed = 70 + Math.random() * 245;
+      pieces.push({
+        x: 195 + (Math.random() - 0.5) * 45,
+        y: 128 + (Math.random() - 0.5) * 25,
+        vx: Math.cos(angle) * speed * 0.92,
+        vy: Math.sin(angle) * speed - 70,
+        gravity: 185 + Math.random() * 70,
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 9,
+        size: 3.8 + Math.random() * 4.5,
+        color,
+        shape,
+        age: 0,
+        life: 2.0 + Math.random() * 1.15,
+        sway: Math.random() * TAU,
+      });
+    } else {
+      pieces.push({
+        x: Math.random() * DESIGN_W,
+        y: -20 - Math.random() * 200,
+        vx: (Math.random() - 0.5) * 38,
+        vy: 82 + Math.random() * 105,
+        gravity: 24,
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 6,
+        size: 3.8 + Math.random() * 4.5,
+        color,
+        shape,
+        age: 0,
+        life: 3.4 + Math.random() * 1.05,
+        sway: Math.random() * TAU,
+      });
+    }
+  }
+  return pieces;
+}
+
+function updateConfetti(dt) {
+  if (!state.confetti.length) return;
+  for (const p of state.confetti) {
+    p.age += dt;
+    p.vy += p.gravity * dt;
+    p.vx *= Math.max(0, 1 - 0.5 * dt);
+    p.x += (p.vx + Math.sin(p.age * 4.2 + p.sway) * 15) * dt;
+    p.y += p.vy * dt;
+    p.rot += p.vr * dt;
+  }
+  state.confetti = state.confetti.filter((p) => p.age < p.life && p.y < DESIGN_H + 28);
+}
+
+function drawConfetti(c, now) {
+  if (!state.confetti.length) return;
+  for (const p of state.confetti) {
+    const fadeIn = clamp(p.age / 0.1);
+    const fadeOut = clamp((p.life - p.age) / 0.65);
+    const alpha = fadeIn * fadeOut;
+    if (alpha <= 0) continue;
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(p.x, p.y);
+    c.rotate(p.rot);
+    c.fillStyle = p.color;
+    if (p.shape === "circle") {
+      c.beginPath();
+      c.arc(0, 0, p.size * 0.55, 0, TAU);
+      c.fill();
+    } else if (p.shape === "ribbon") {
+      c.strokeStyle = p.color;
+      c.lineWidth = p.size * 0.46;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(-p.size, 0);
+      c.quadraticCurveTo(-p.size * 0.4, -p.size * 0.9, 0, 0);
+      c.quadraticCurveTo(p.size * 0.4, p.size * 0.9, p.size, 0);
+      c.stroke();
+    } else {
+      c.fillRect(-p.size * 0.55, -p.size * 0.34, p.size * 1.1, p.size * 0.68);
+    }
+    c.restore();
+  }
+}
+
+function showToast(text, now = performance.now()) {
+  state.toast = { text, at: now, until: now + 2400 };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    if (state.toast && performance.now() >= state.toast.until) state.toast = null;
+  }, 2460);
+}
+
+function drawToast(c, now) {
+  if (!state.toast || now >= state.toast.until) return;
+  const age = now - state.toast.at;
+  const remain = state.toast.until - now;
+  const alpha = clamp(age / 150) * clamp(remain / 320);
+  c.save();
+  c.globalAlpha = alpha;
+  setFont(c, 12.2, 700, FONT_SANS);
+  const w = c.measureText(state.toast.text).width + 34;
+  const h = 36;
+  const x = (DESIGN_W - w) / 2;
+  const y = 772;
+  fillRR(c, x + 2.5, y + 3, w, h, 18, "#FF9A63");
+  fillRR(c, x, y, w, h, 18, INK);
+  label(c, state.toast.text, DESIGN_W / 2, y + 23.2, 12.2, 700, "#FFF9EE", "center");
+  c.restore();
+}
+
+/* ───────────────────────── state transitions ───────────────────── */
+
+function enterResult(now, save = true) {
+  const result = computeResult(state.answers);
+  if (!result || !result.type) return;
+  state.result = result;
+  state.phase = "result";
+  state.phaseAt = now;
+  state.resultAt = now;
+  state.selected = -1;
+  state.progressDisplay = 1;
+  state.toast = null;
+  state.confetti = spawnConfetti();
+  if (save) saveSession();
+  syncA11y();
+}
+
+function startOrResume(now) {
+  const answered = state.answers.filter((v) => v >= 0).length;
+  const canResume = answered > 0 && answered < QUESTIONS.length;
+  if (!canResume) {
+    state.answers = freshAnswers();
+  }
+  let qIndex = state.answers.findIndex((v) => v < 0);
+  if (qIndex < 0) qIndex = 0;
+  state.qIndex = qIndex;
+  state.selected = -1;
+  state.phase = "quiz";
+  state.phaseAt = now;
+  state.qShownAt = now;
+  state.progressDisplay = canResume ? Math.max(0.035, answered / QUESTIONS.length) : 0.035;
+  saveSession();
+  syncA11y();
+  haptic(8);
+}
+
+function resetToIntro(now, clear = true) {
+  state.answers = freshAnswers();
+  state.qIndex = 0;
+  state.selected = -1;
+  state.progressDisplay = 0;
+  state.result = null;
+  state.confetti = [];
+  state.toast = null;
+  state.phase = "intro";
+  state.phaseAt = now;
+  if (clear) clearSave();
+  syncA11y();
+}
+
+function restartTest(now) {
+  state.answers = freshAnswers();
+  state.qIndex = 0;
+  state.selected = -1;
+  state.progressDisplay = 0.035;
+  state.result = null;
+  state.confetti = [];
+  state.toast = null;
+  state.phase = "quiz";
+  state.phaseAt = now;
+  state.qShownAt = now;
+  saveSession();
+  syncA11y();
+  haptic(8);
+}
+
+function selectOption(choice, now) {
+  if (state.phase !== "quiz" || state.selected >= 0) return;
+  if (choice !== 0 && choice !== 1) return;
+  const q = QUESTIONS[state.qIndex];
+  state.selected = choice;
+  state.answers[state.qIndex] = choice;
+  state.selectedAt = now;
+  state.nextAt = now + 570;
+  saveSession();
+  haptic(12);
+  announce(`已选择：${choice === 0 ? q.a.text : q.b.text}。`);
+}
+
+function advanceAfterSelection(now) {
+  if (state.qIndex < QUESTIONS.length - 1) {
+    state.qIndex += 1;
+    state.selected = -1;
+    state.qShownAt = now;
+    saveSession();
+    syncA11y();
+  } else {
+    state.selected = -1;
+    state.progressDisplay = 1;
+    state.phase = "analyzing";
+    state.phaseAt = now;
+    state.analyzingAt = now;
+    state.analyzeEnd = now + 2900;
+    saveSession();
+    syncA11y();
+  }
+}
+
+function goBack(now) {
+  if (state.phase !== "quiz" || state.selected >= 0) return;
+  if (state.qIndex === 0) {
+    state.phase = "intro";
+    state.phaseAt = now;
+    state.selected = -1;
+    saveSession();
+    syncA11y();
+    return;
+  }
+  state.answers[state.qIndex] = -1;
+  state.qIndex -= 1;
+  state.answers[state.qIndex] = -1;
+  state.selected = -1;
+  state.qShownAt = now;
+  state.progressDisplay = Math.max(0.035, state.qIndex / QUESTIONS.length);
+  saveSession();
+  syncA11y();
+  haptic(6);
+}
+
+function haptic(ms) {
+  try {
+    const activation = navigator.userActivation;
+    if (navigator.vibrate && (!activation || activation.isActive)) navigator.vibrate(ms);
+  } catch (err) {
+    /* haptics are a bonus, never a requirement */
+  }
+}
+
+/* ───────────────────────── poster export ──────────────────────── */
+
+function exportPoster() {
+  if (state.phase !== "result" || !state.result) return;
+  const code = state.result.code;
+  try {
+    const scale = 3;
+    const poster = document.createElement("canvas");
+    poster.width = DESIGN_W * scale;
+    poster.height = DESIGN_H * scale;
+    const pc = poster.getContext("2d");
+    pc.setTransform(scale, 0, 0, scale, 0, 0);
+    drawResult(pc, performance.now(), true);
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+
+    const deliver = (blob) => {
+      if (!blob) {
+        showToast("生成失败了，再点一次试试");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `IMBTI-${code}.png`;
+      a.rel = "noopener";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 12000);
+      showToast("人格卡已生成，请在下载中查看");
+    };
+
+    if (poster.toBlob) {
+      poster.toBlob(deliver, "image/png");
+    } else {
+      const dataUrl = poster.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `IMBTI-${code}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("人格卡已生成，请在下载中查看");
+    }
+  } catch (err) {
+    showToast("生成失败了，再点一次试试");
+  }
+}
+
+/* ───────────────────────── hit testing / input ────────────────── */
+
+function canResumeNow() {
+  const a = state.answers.filter((v) => v >= 0).length;
+  return a > 0 && a < QUESTIONS.length;
+}
+
+function getHotspots() {
+  if (state.phase === "intro") {
+    const list = [
+      { id: "start", x: 32, y: 606, w: 326, h: 62 },
+      { id: "mascot", circle: { x: 195, y: 402, r: 97 } },
+    ];
+    if (canResumeNow()) {
+      list.push({ id: "reset", x: 148, y: 696, w: 94, h: 32 });
+    }
+    return list;
+  }
+  if (state.phase === "quiz") {
+    return [
+      { id: "back", x: 14, y: 16, w: 58, h: 58 },
+      { id: "opt0", x: 24, y: 370, w: 342, h: 138 },
+      { id: "opt1", x: 24, y: 524, w: 342, h: 138 },
+    ];
+  }
+  if (state.phase === "result") {
+    return [
+      { id: "save", x: 32, y: 692, w: 190, h: 54 },
+      { id: "restart", x: 232, y: 692, w: 126, h: 54 },
+    ];
+  }
+  return [];
+}
+
+function hitTest(p) {
+  if (!p || p.x < 0 || p.x > DESIGN_W || p.y < 0 || p.y > DESIGN_H) return null;
+  for (const h of getHotspots()) {
+    if (h.circle) {
+      const dx = p.x - h.circle.x;
+      const dy = p.y - h.circle.y;
+      if (dx * dx + dy * dy <= h.circle.r * h.circle.r) return h.id;
+    } else if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) {
+      return h.id;
+    }
+  }
+  return null;
+}
+
+function eventToDesign(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left - view.ox) / view.scale,
+    y: (e.clientY - rect.top - view.oy) / view.scale,
+  };
+}
+
+function handleHit(id, now) {
+  if (!id) return;
+  if (id === "mascot") {
+    state.mascotTapAt = now;
+    haptic(7);
+    return;
+  }
+  if (state.phase === "intro") {
+    if (id === "start") startOrResume(now);
+    else if (id === "reset") resetToIntro(now, true);
+    return;
+  }
+  if (state.phase === "quiz") {
+    if (id === "opt0") selectOption(0, now);
+    else if (id === "opt1") selectOption(1, now);
+    else if (id === "back") goBack(now);
+    return;
+  }
+  if (state.phase === "result") {
+    if (id === "save") exportPoster();
+    else if (id === "restart") restartTest(now);
+  }
+}
+
+function pressAt(clientX, clientY) {
+  const now = performance.now();
+  if (canvas.focus) {
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch (err) {
+      canvas.focus();
+    }
+  }
+  handleHit(hitTest(eventToDesign({ clientX, clientY })), now);
+}
+
+if (window.PointerEvent) {
+  canvas.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      pressAt(e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+    canvas.style.cursor = hitTest(eventToDesign(e)) ? "pointer" : "default";
+  });
+  canvas.addEventListener("pointerleave", () => {
+    canvas.style.cursor = "default";
+  });
+} else {
+  /* Pointer Events arrived in iOS 13; keep older Safari handsets playable. */
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      const touch = e.changedTouches && e.changedTouches[0];
+      if (!touch) return;
+      e.preventDefault();
+      pressAt(touch.clientX, touch.clientY);
+    },
+    { passive: false },
+  );
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    pressAt(e.clientX, e.clientY);
+  });
+}
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key;
+  const now = performance.now();
+  if (state.phase === "intro") {
+    if (key === "Enter" || key === " ") {
+      e.preventDefault();
+      startOrResume(now);
+    } else if ((key === "r" || key === "R") && canResumeNow()) {
+      e.preventDefault();
+      resetToIntro(now, true);
+    }
+  } else if (state.phase === "quiz") {
+    if (key === "a" || key === "A" || key === "1") {
+      e.preventDefault();
+      selectOption(0, now);
+    } else if (key === "b" || key === "B" || key === "2") {
+      e.preventDefault();
+      selectOption(1, now);
+    } else if (key === "ArrowLeft" || key === "Backspace" || key === "Escape") {
+      e.preventDefault();
+      goBack(now);
+    }
+  } else if (state.phase === "result") {
+    if (key === "s" || key === "S") {
+      e.preventDefault();
+      exportPoster();
+    } else if (key === "r" || key === "R" || key === "Enter") {
+      e.preventDefault();
+      restartTest(now);
+    }
+  }
+});
+
+/* ───────────────────────── resize / render loop ───────────────── */
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  view.cssW = rect.width;
+  view.cssH = rect.height;
+  view.dpr = dpr;
+  view.scale = Math.min(rect.width / DESIGN_W, rect.height / DESIGN_H);
+  view.ox = (rect.width - DESIGN_W * view.scale) / 2;
+  view.oy = (rect.height - DESIGN_H * view.scale) / 2;
+}
+
+function drawScene(c, now) {
+  if (state.phase === "intro") drawIntro(c, now);
+  else if (state.phase === "quiz") drawQuiz(c, now);
+  else if (state.phase === "analyzing") drawAnalyzing(c, now);
+  else if (state.phase === "result") drawResult(c, now, false);
+  if (state.phase === "result" && state.toast && now < state.toast.until) {
+    drawToast(c, now);
+  }
+}
+
+function render(now) {
+  const outside = state.phase === "analyzing" ? "#171422" : "#F7EFE0";
+  const c = ctx;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = "source-over";
+  c.shadowBlur = 0;
+  c.fillStyle = outside;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  c.save();
+  c.translate(view.ox, view.oy);
+  c.scale(view.scale, view.scale);
+  c.beginPath();
+  c.rect(0, 0, DESIGN_W, DESIGN_H);
+  c.clip();
+  c.textBaseline = "alphabetic";
+  c.lineJoin = "round";
+  c.save();
+  drawScene(c, now);
+  c.restore();
+  c.restore();
+}
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+  lastFrame = now;
+  if (state.phase === "quiz") {
+    const target = Math.max(
+      0.035,
+      (state.qIndex + (state.selected >= 0 ? 1 : 0)) / QUESTIONS.length,
+    );
+    state.progressDisplay += (target - state.progressDisplay) * Math.min(1, dt * 12);
+    if (state.selected >= 0 && now >= state.nextAt) {
+      advanceAfterSelection(now);
+    }
+  } else if (state.phase === "analyzing") {
+    if (now >= state.analyzeEnd) enterResult(now);
+  } else if (state.phase === "result") {
+    updateConfetti(dt);
+  }
+  render(now);
+}
+
+/* ───────────────────────── boot + debug API ───────────────────── */
+
+function boot() {
+  const bootNow = performance.now();
+  resizeCanvas();
+  if (typeof ResizeObserver !== "undefined") {
+    try {
+      new ResizeObserver(resizeCanvas).observe(canvas);
+    } catch (err) {
+      /* fall back to window resize */
+    }
+  }
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("orientationchange", () => {
+    setTimeout(resizeCanvas, 220);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resizeCanvas);
+  }
+
+  const saved = readSave();
+  if (saved) {
+    state.answers = saved.answers;
+    if (saved.answers.every((v) => v >= 0)) {
+      state.qIndex = QUESTIONS.length - 1;
+      enterResult(bootNow, false);
+    } else {
+      const firstBlank = saved.answers.findIndex((v) => v < 0);
+      const validSavedIndex =
+        Number.isInteger(saved.qIndex) &&
+        saved.qIndex >= 0 &&
+        saved.qIndex < QUESTIONS.length &&
+        saved.answers[saved.qIndex] < 0;
+      state.qIndex = validSavedIndex ? saved.qIndex : firstBlank >= 0 ? firstBlank : 0;
+      state.phase = "intro";
+      state.phaseAt = bootNow;
+      state.progressDisplay = Math.max(0.035, state.answers.filter((v) => v >= 0).length / QUESTIONS.length);
+      syncA11y();
+    }
+  } else {
+    syncA11y();
+  }
+  lastFrame = performance.now();
+  requestAnimationFrame(tick);
+}
+
+Object.defineProperty(window, "__IMBTI__", {
+  enumerable: false,
+  configurable: false,
+  value: Object.freeze({
+    getState() {
+      return {
+        phase: state.phase,
+        qIndex: state.qIndex,
+        answers: state.answers.slice(),
+        selected: state.selected,
+        progress: state.progressDisplay,
+        result: state.result
+          ? {
+              code: state.result.code,
+              title: state.result.type.title,
+              pcts: state.result.pcts.map((p) => ({ ...p })),
+            }
+          : null,
+      };
+    },
+    hotspots() {
+      return getHotspots().map((h) => ({ ...h }));
+    },
+    completeWithCode(code) {
+      const answers = completedAnswersForCode(code);
+      state.answers = answers;
+      state.qIndex = QUESTIONS.length - 1;
+      state.selected = -1;
+      enterResult(performance.now());
+    },
+    restart() {
+      restartTest(performance.now());
+    },
+    reset() {
+      resetToIntro(performance.now(), true);
+    },
+    exportPoster,
+  }),
+});
+
+boot();
+
+    </script>
+  </body>
+</html>
